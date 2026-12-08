@@ -1,0 +1,156 @@
+  var SUBJECTS = ["语文","数学","英语","科学","物理","化学","生物","历史","地理","道德与法治","其他"];
+  var SUBJECT_EMOJI = {"语文":"📖","数学":"🔢","英语":"🔤","科学":"🔬","物理":"⚛️","化学":"🧪","生物":"🌱","历史":"🏛️","地理":"🌍","道德与法治":"⚖️","其他":"📌"};
+  var SUBJECT_COLORS = {"语文":"#ff8fbf","数学":"#5aa9ff","英语":"#a78bfa","科学":"#5fd36f","物理":"#4a90e2","化学":"#ff9f43","生物":"#4caf7d","历史":"#c98a4b","地理":"#3fb8af","道德与法治":"#e0578a","其他":"#8a90a2"};
+  var AVATARS = ["🦊","🐼","🐯","🐰","🐨","🐸","🐵","🦄","🐧","🐳","🦖","🐙","🐤","🌟"];
+  var AI_KEY = "cuoti_ai_settings";
+  var CURRENT_KEY = "cuoti_current_profile";
+  var BACKUP_KEY = "cuoti_last_backup";
+
+  var state = {
+    profiles: [],
+    currentProfileId: null,
+    questions: [],
+    newAvatar: AVATARS[0],
+    paperSelected: {}
+  };
+  var bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部" };
+  var paperFilter = { subject: "全部", source: "全部", kp: "全部" };
+  var statsFilter = { subject: "全部" };
+  var editor = { canvas: null, ctx: null, imgCanvas: null, boxes: [], drawing: false, start: null, current: null, figMode: false };
+  var lastPaperHTML = "";
+  var paperPreviewOpen = false;
+
+  function $(sel){ return document.querySelector(sel); }
+  function $$(sel){ return Array.prototype.slice.call(document.querySelectorAll(sel)); }
+  function genId(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function esc(v){
+    return String(v == null ? "" : v)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function subjectColor(s){ return SUBJECT_COLORS[s] || "#8a90a2"; }
+
+  function mascotSVG(){
+    return '<svg viewBox="0 0 120 120" class="mascot-svg" aria-hidden="true">' +
+      '<g class="mascot-bob">' +
+      '<path d="M60 30 L60 16" stroke="#2b2a3a" stroke-width="5" stroke-linecap="round"/>' +
+      '<circle cx="60" cy="13" r="7" fill="#ff8fbf" stroke="#2b2a3a" stroke-width="4"/>' +
+      '<circle cx="60" cy="66" r="37" fill="#ffd23f" stroke="#2b2a3a" stroke-width="5"/>' +
+      '<ellipse cx="47" cy="61" rx="7" ry="9" fill="#fff" stroke="#2b2a3a" stroke-width="3"/>' +
+      '<ellipse cx="73" cy="61" rx="7" ry="9" fill="#fff" stroke="#2b2a3a" stroke-width="3"/>' +
+      '<circle cx="48" cy="63" r="3.4" fill="#2b2a3a"/>' +
+      '<circle cx="72" cy="63" r="3.4" fill="#2b2a3a"/>' +
+      '<ellipse cx="37" cy="78" rx="6" ry="4" fill="#ff8fbf" opacity="0.75"/>' +
+      '<ellipse cx="83" cy="78" rx="6" ry="4" fill="#ff8fbf" opacity="0.75"/>' +
+      '<path d="M50 79 Q60 89 70 79" fill="none" stroke="#2b2a3a" stroke-width="4" stroke-linecap="round"/>' +
+      '<circle cx="46" cy="52" r="3" fill="#fff" opacity="0.9"/>' +
+      '</g></svg>';
+  }
+
+  function toast(msg, type){
+    var w = $("#toastWrap");
+    var el = document.createElement("div");
+    el.className = "toast" + (type ? " " + type : "");
+    el.textContent = msg;
+    w.appendChild(el);
+    setTimeout(function(){
+      el.style.transition = "opacity .3s, transform .3s";
+      el.style.opacity = "0";
+      el.style.transform = "translateY(-8px)";
+      setTimeout(function(){ el.remove(); }, 320);
+    }, 2200);
+  }
+  function celebrate(){
+    var emos = ["⭐","✨","🎉","🌟","💯","🉑"];
+    for (var i = 0; i < 16; i++){
+      var el = document.createElement("span");
+      el.className = "confetti";
+      el.textContent = emos[Math.floor(Math.random() * emos.length)];
+      el.style.left = (50 + (Math.random() * 40 - 20)) + "vw";
+      el.style.bottom = "18vh";
+      el.style.fontSize = (16 + Math.random() * 18) + "px";
+      el.style.setProperty("--dx", (Math.random() * 200 - 100) + "px");
+      el.style.setProperty("--rot", (Math.random() * 360 - 180) + "deg");
+      document.body.appendChild(el);
+      setTimeout(function(n){ return function(){ n.remove(); }; }(el), 1400);
+    }
+  }
+
+  function openModal(sel){ var m = $(sel); if (m) m.classList.add("open"); }
+  function closeModal(sel){ var m = $(sel); if (m) m.classList.remove("open"); }
+
+  function normalizeKP(v){
+    if (!v) return [];
+    if (Array.isArray(v)) return v.map(function(x){ return String(x).trim(); }).filter(Boolean);
+    return String(v).split(/[，,、;；]/).map(function(x){ return x.trim(); }).filter(Boolean);
+  }
+  function normalizeSubject(s){
+    s = String(s || "").trim();
+    if (SUBJECTS.indexOf(s) >= 0) return s;
+    if (s === "其它" || s === "其他") return "其他";
+    return "其他";
+  }
+  var REVIEW_INTERVALS = [1, 3, 7, 14, 30, 60];
+  function ensureReviewFields(q){
+    if (!q) return q;
+    if (typeof q.nextReviewAt !== "number") q.nextReviewAt = (typeof q.createdAt === "number" ? q.createdAt : Date.now());
+    if (typeof q.reviewCount !== "number") q.reviewCount = 0;
+    if (typeof q.lastWrongAt !== "number") q.lastWrongAt = (typeof q.createdAt === "number" ? q.createdAt : Date.now());
+    return q;
+  }
+  function isDueQ(q){
+    ensureReviewFields(q);
+    return !!(q.nextReviewAt && q.nextReviewAt <= Date.now());
+  }
+  function reviewIntervalDays(count){
+    var n = Math.min(Math.max(count || 1, 1), REVIEW_INTERVALS.length);
+    return REVIEW_INTERVALS[n - 1];
+  }
+  function reviewQuestion(q){
+    ensureReviewFields(q);
+    q.reviewCount = (q.reviewCount || 0) + 1;
+    q.nextReviewAt = Date.now() + reviewIntervalDays(q.reviewCount) * 86400000;
+    return dbPut("questions", q).then(function(){
+      renderBank();
+      toast("已复习，下次 " + reviewIntervalDays(q.reviewCount) + " 天后提醒", "ok");
+    });
+  }
+  function uniqueSubjects(qs){
+    var seen = {}, out = [];
+    qs.forEach(function(q){
+      if (q.subject && !seen[q.subject]) { seen[q.subject] = 1; out.push(q.subject); }
+    });
+    return out;
+  }
+  function uniqueSources(qs){
+    var seen = {}, out = [];
+    qs.forEach(function(q){
+      var s = (q.source || "").trim();
+      if (s && !seen[s]) { seen[s] = 1; out.push(s); }
+    });
+    return out;
+  }
+  function uniqueKnowledgePoints(qs){
+    var seen = {}, out = [];
+    qs.forEach(function(q){
+      (q.knowledgePoints || []).forEach(function(k){
+        if (k && !seen[k]) { seen[k] = 1; out.push(k); }
+      });
+    });
+    return out;
+  }
+  function downloadBlob(blob, filename){
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 500);
+  }
+
+  function dateStr(){
+    var d = new Date();
+    function p(n){ return n < 10 ? "0" + n : "" + n; }
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes());
+  }

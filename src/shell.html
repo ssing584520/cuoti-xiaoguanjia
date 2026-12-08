@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#ffd23f">
+<title>错题小管家 · 中小学生错题本</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{
+    --ink:#2b2a3a;
+    --paper:#ffffff;
+    --cream:#fffaf0;
+    --blue:#5aa9ff;
+    --sky:#cfe8ff;
+    --pink:#ff8fbf;
+    --pink-soft:#ffe3ef;
+    --yellow:#ffd23f;
+    --green:#5fd36f;
+    --orange:#ff9f43;
+    --purple:#a78bfa;
+    --shadow:6px 6px 0 var(--ink);
+    --shadow-sm:4px 4px 0 var(--ink);
+    --font:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  html,body{margin:0;padding:0}
+  body{
+    font-family:var(--font);
+    color:var(--ink);
+    min-height:100vh;
+    background:
+      radial-gradient(circle at 12% 16%, #ffe3ef 0 11%, transparent 12%),
+      radial-gradient(circle at 88% 10%, #d6efff 0 13%, transparent 14%),
+      radial-gradient(circle at 82% 82%, #fff3bf 0 10%, transparent 11%),
+      linear-gradient(160deg,#eaf7ff 0%,#f3ecff 52%,#fff0f6 100%);
+    background-attachment:fixed;
+    overflow-x:hidden;
+    padding-bottom:130px;
+  }
+  .bg-deco{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+  .blob{position:absolute;border-radius:50%;opacity:.55;filter:blur(1px);animation:floaty 14s ease-in-out infinite}
+  .blob.b1{width:180px;height:180px;background:#bfe4ff;top:12%;left:-40px}
+  .blob.b2{width:140px;height:140px;background:#ffd6e8;top:64%;right:-30px;animation-delay:-4s}
+  .blob.b3{width:110px;height:110px;background:#fff0b3;top:38%;right:16%;animation-delay:-8s}
+  .blob.b4{width:90px;height:90px;background:#d8ccff;top:82%;left:18%;animation-delay:-6s}
+  .star{position:absolute;color:#ffd23f;font-size:22px;animation:twinkle 3s ease-in-out infinite}
+  .star.s1{top:20%;left:8%}
+  .star.s2{top:48%;right:7%;animation-delay:-1s}
+  .star.s3{top:75%;left:42%;animation-delay:-2s;font-size:16px}
+  @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-26px)}}
+  @keyframes twinkle{0%,100%{opacity:.35;transform:scale(.8) rotate(0)}50%{opacity:1;transform:scale(1.15) rotate(20deg)}}
+
+  .topbar{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.82);backdrop-filter:blur(12px);border-bottom:3px solid var(--ink)}
+  .topbar-inner{max-width:1060px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 18px}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .mascot{width:52px;height:52px;flex:0 0 auto}
+  .mascot-svg{width:100%;height:100%;overflow:visible}
+  .mascot-bob{transform-box:fill-box;transform-origin:center;animation:bob 2.6s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-6px) rotate(2deg)}}
+  .brand h1{font-size:20px;margin:0;letter-spacing:.5px;white-space:nowrap}
+  .brand .tagline{font-size:11px;margin:2px 0 0;color:#7b7b93;white-space:nowrap}
+  .top-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .profile-chip{display:flex;align-items:center;gap:8px;background:#fff;border:2.5px solid var(--ink);border-radius:999px;padding:5px 12px 5px 5px;font-weight:800;box-shadow:var(--shadow-sm);cursor:pointer;font-family:inherit;font-size:13px;color:var(--ink);max-width:190px}
+  .profile-chip .pc-avatar{width:30px;height:30px;border-radius:50%;background:var(--sky);display:grid;place-items:center;font-size:18px;border:2px solid var(--ink);flex:0 0 auto}
+  .profile-chip .pc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .icon-btn{width:44px;height:44px;border-radius:50%;border:2.5px solid var(--ink);background:#fff;font-size:18px;cursor:pointer;box-shadow:var(--shadow-sm);display:grid;place-items:center;transition:.1s;padding:0}
+  .icon-btn:hover{transform:translate(-1px,-2px)}
+  .icon-btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+
+  .app-main{max-width:1060px;margin:0 auto;padding:20px 18px 40px}
+  .view{display:none;animation:fadeUp .3s ease}
+  .view.active{display:block}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  .panel{background:var(--paper);border:3px solid var(--ink);border-radius:24px;box-shadow:var(--shadow);padding:20px;margin-bottom:18px}
+  .hidden{display:none!important}
+
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:800;font-size:15px;padding:11px 18px;border:3px solid var(--ink);border-radius:999px;background:#fff;color:var(--ink);box-shadow:var(--shadow-sm);cursor:pointer;transition:transform .08s,box-shadow .08s;font-family:inherit;line-height:1.1;white-space:nowrap}
+  .btn:hover{transform:translate(-1px,-2px);box-shadow:5px 6px 0 var(--ink)}
+  .btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+  .btn:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:var(--shadow-sm)}
+  .btn-primary{background:var(--blue);color:#fff}
+  .btn.active{background:#ffd23f;color:var(--ink)}
+  .fig-count{color:#2b6cd4;font-weight:800}
+  .btn-green{background:var(--green);color:#fff}
+  .btn-pink{background:var(--pink);color:#fff}
+  .btn-yellow{background:var(--yellow)}
+  .btn-lg{font-size:17px;padding:14px 26px}
+  .btn-sm{font-size:13px;padding:7px 13px;border-width:2.5px}
+
+  .hero-panel{display:flex;gap:20px;align-items:center;justify-content:space-between;background:linear-gradient(135deg,#fffdf7,#eef7ff)}
+  .hero-text{min-width:0}
+  .hero-text h2{margin:0 0 8px;font-size:clamp(18px,3vw,24px);line-height:1.35}
+  .hero-text p{margin:0 0 16px;color:#56606f;line-height:1.65;font-size:14px}
+  .hero-mascot{width:150px;flex:0 0 auto;filter:drop-shadow(4px 6px 0 rgba(43,42,58,.12))}
+  .capture-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .hint{font-size:12px;color:#9aa0ad;margin:10px 0 0}
+
+  .editor-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .editor-head h3{margin:0;font-size:18px}
+  .canvas-wrap{position:relative;border:3px dashed #b9c6e6;border-radius:16px;overflow:hidden;background:#f5f8ff;touch-action:none;display:flex;justify-content:center}
+  #editorCanvas{display:block;max-width:100%;height:auto;cursor:crosshair;touch-action:none}
+  .editor-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .editor-tools{display:flex;gap:8px;flex-wrap:wrap}
+  .box-info{font-weight:800;font-size:14px}
+  .box-info b{color:#e0578a;font-size:18px}
+
+  .progress-box{margin-top:14px;padding:14px;border:2.5px dashed #c9d4ea;border-radius:14px;background:#fbfdff;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .spinner{width:24px;height:24px;border:4px solid #dbe7ff;border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite;flex:0 0 auto}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .progress-bar{flex:1;min-width:120px;height:12px;background:#e3ecff;border-radius:999px;overflow:hidden}
+  .progress-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--purple));transition:width .3s}
+
+  .result-card{margin-top:16px;padding:16px}
+  .result-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+  .result-body{display:grid;grid-template-columns:180px 1fr;gap:16px}
+  .result-thumb{border:2.5px solid var(--ink);border-radius:12px;overflow:hidden;background:#f5f8ff;display:flex;align-items:center;justify-content:center;min-height:100px;padding:4px}
+  .result-thumb img{max-width:100%;max-height:220px;object-fit:contain;display:block}
+  .result-fields{display:flex;flex-direction:column;gap:10px;min-width:0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .field{display:flex;flex-direction:column;gap:5px;font-weight:800;font-size:13px;color:#4a4a5e;min-width:0}
+  input,textarea,select{font-family:inherit;font-size:14px;padding:9px 12px;border:2.5px solid var(--ink);border-radius:12px;background:var(--cream);outline:none;color:var(--ink);width:100%}
+  input:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px rgba(90,169,255,.25);background:#fff}
+  textarea{resize:vertical;line-height:1.55}
+  .err-note{color:#d64545;font-size:12px;font-weight:700;margin:10px 0 0;background:#fff0f0;border-radius:10px;padding:8px 10px}
+  .save-bar{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:14px 18px}
+  .badge{border:2px solid var(--ink);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;color:#fff;background:var(--blue);display:inline-block;white-space:nowrap}
+
+  .section-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  .section-title h2{margin:0;font-size:20px}
+  .count-badge{background:var(--yellow);border:2.5px solid var(--ink);border-radius:999px;padding:3px 12px;font-weight:800;font-size:13px;white-space:nowrap}
+  .pills{display:flex;flex-wrap:wrap;gap:8px}
+  .pill{border:2.5px solid var(--ink);border-radius:999px;padding:6px 13px;background:#fff;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;color:var(--ink);transition:.1s;box-shadow:2px 2px 0 var(--ink)}
+  .pill:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 var(--ink)}
+  .pill.active{background:var(--blue);color:#fff;transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
+  .pill b{font-size:11px;opacity:.85;margin-left:2px}
+  .status-pills{margin-bottom:10px}
+  .review-banner{display:none;margin:0 0 12px;padding:11px 14px;border-radius:14px;background:#fff7e6;border:2.5px dashed #ffc94d;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;font-weight:800;font-size:13px;color:#8a5a00;line-height:1.5}
+  .review-banner.show{display:flex}
+  .review-banner .mini-btn{background:#fff}
+  .filter-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .grow{flex:1;min-width:150px}
+
+  .card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+  .q-card{display:flex;flex-direction:column;background:#fff;border:3px solid var(--ink);border-radius:20px;box-shadow:var(--shadow-sm);overflow:hidden;transition:transform .15s}
+  .q-card:hover{transform:translateY(-3px)}
+  .q-thumb{height:150px;background:repeating-linear-gradient(45deg,#f7f9ff,#f7f9ff 10px,#eef3ff 10px,#eef3ff 20px);display:flex;align-items:center;justify-content:center;border-bottom:3px solid var(--ink);overflow:hidden;padding:4px}
+  .q-thumb img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+  .no-img{color:#a7adba;font-size:13px;font-weight:700}
+  .q-body{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
+  .q-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .q-source{font-size:11px;color:#6b7190;background:#f1f3f9;border-radius:8px;padding:2px 8px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+  .q-text{margin:0;font-size:13px;line-height:1.5;color:#3c4250;white-space:pre-wrap;word-break:break-word}
+  .tags{display:flex;flex-wrap:wrap;gap:6px}
+  .tag{font-size:11px;background:#eef4ff;border:1.5px solid #c7d7ff;color:#3f5dbd;border-radius:8px;padding:2px 8px;font-weight:700}
+  .q-reason{margin:0;font-size:12px;color:#8a6d3b;background:#fff7e0;border-radius:10px;padding:6px 9px;line-height:1.45}
+  .q-ans{border:1.5px dashed #c7d7ff;border-radius:10px;background:#f7faff;padding:6px 9px;font-size:12px;color:#3f5dbd}
+  .q-ans summary{cursor:pointer;font-weight:800;color:#3f5dbd;outline:none}
+  .q-ans div{margin-top:6px;white-space:pre-wrap;word-break:break-word;color:#3c4250;line-height:1.5}
+  .q-status{font-size:11px;font-weight:900;border-radius:999px;padding:3px 9px;border:1.5px solid transparent;white-space:nowrap}
+  .q-status.due{background:#ffe5e5;color:#c62828;border-color:#ffb8b8}
+  .q-status.learning{background:#e8f1ff;color:#2b6cd4;border-color:#bcd4f7}
+  .q-status.mastered{background:#e7f8ee;color:#1b7f3b;border-color:#a8e2bb}
+  .q-foot{display:flex;justify-content:space-between;align-items:center;margin-top:auto;gap:8px;flex-wrap:wrap}
+  .wrong-count{font-size:12px;font-weight:800;color:#e0578a}
+  .q-review-hint{font-size:11px;font-weight:800;color:#6b7190}
+  .q-actions{display:flex;gap:6px;padding:10px 12px;border-top:2px dashed #e3e7f2;background:#fbfcff;flex-wrap:wrap}
+  .mini-btn{font-family:inherit;font-size:12px;font-weight:800;border:2px solid var(--ink);background:#fff;border-radius:10px;padding:5px 10px;cursor:pointer;transition:.1s;color:var(--ink);white-space:nowrap}
+  .mini-btn:hover{background:#f0f5ff}
+  .mini-btn.danger{color:#d64545}
+  .mini-btn.ok{background:#e7f8ee;color:#1b7f3b}
+  .mini-btn.warn{background:#fff0e6;color:#b25a00}
+
+  .paper-controls{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin-top:14px;padding:12px;background:#f8fbff;border-radius:14px;border:2px dashed #cdd9ef}
+  .field-inline{display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;color:#4a4a5e}
+  .field-inline input,.field-inline select{width:auto;min-width:120px;padding:6px 10px;font-size:13px}
+  .check{display:flex;align-items:center;gap:6px;font-weight:800;font-size:13px;cursor:pointer;color:#4a4a5e}
+  .check input{width:18px;height:18px;accent-color:var(--blue);flex:0 0 auto}
+  .paper-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+
+  .pick-list{display:flex;flex-direction:column;gap:8px;margin:12px 0;max-height:440px;overflow:auto;padding-right:4px}
+  .pick-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:2px solid #e3e7f2;border-radius:12px;cursor:pointer;background:#fbfcff;transition:.1s}
+  .pick-row:hover{border-color:#b9c9ff;background:#f4f8ff}
+  .pick-row:has(input:checked){border-color:var(--blue);background:#eaf3ff;box-shadow:0 0 0 3px rgba(90,169,255,.2)}
+  .pick-row input{width:18px;height:18px;accent-color:var(--blue);flex:0 0 auto;margin:0}
+  .pick-thumb{width:48px;height:48px;object-fit:contain;border:1.5px solid #d7def0;border-radius:8px;background:#fff;flex:0 0 auto}
+  .pick-text{flex:1;font-size:13px;color:#3c4250;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .pick-src{font-size:11px;color:#8a90a2;flex:0 0 auto;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  .empty{text-align:center;padding:42px 16px;color:#8a90a2}
+  .empty .em{font-size:48px;display:block;margin-bottom:10px;animation:bob 3s ease-in-out infinite;width:64px;margin-left:auto;margin-right:auto}
+  .empty p{margin:4px 0;font-size:14px;font-weight:700}
+
+  .tabbar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:50;display:flex;gap:4px;background:#fff;border:3px solid var(--ink);border-radius:24px;padding:7px;box-shadow:var(--shadow)}
+  .tab{display:flex;flex-direction:column;align-items:center;gap:2px;border:none;background:transparent;font-family:inherit;font-weight:800;font-size:11px;color:#8a90a2;padding:7px 18px;border-radius:18px;cursor:pointer;transition:.15s;position:relative}
+  .tab .tab-ico{font-size:20px;line-height:1}
+  .tab.active{background:var(--yellow);color:var(--ink);transform:translateY(-2px)}
+  .tab-badge{position:absolute;top:0;right:8px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#e5484d;color:#fff;font-size:10px;font-weight:900;display:none;align-items:center;justify-content:center;line-height:1;box-shadow:0 0 0 2px #fff}
+  .tab-badge.show{display:flex}
+
+  .modal-backdrop{position:fixed;inset:0;background:rgba(43,42,58,.45);backdrop-filter:blur(3px);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;pointer-events:none;transition:.2s}
+  .modal-backdrop.open{opacity:1;pointer-events:auto}
+  .modal{background:#fff;border:3px solid var(--ink);border-radius:26px;box-shadow:10px 10px 0 rgba(43,42,58,.85);width:min(560px,100%);max-height:88vh;overflow:auto;padding:22px;transform:translateY(10px) scale(.98);transition:.2s}
+  .modal-backdrop.open .modal{transform:none}
+  .modal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+  .modal-head h3{margin:0;font-size:19px}
+  .modal h4{margin:6px 0 10px;font-size:15px}
+  .modal-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
+  .modal-note{font-size:12px;color:#6b7190;background:#f3f7ff;border-radius:12px;padding:10px 12px;line-height:1.6;margin:0 0 14px}
+  .divider{height:2px;background:repeating-linear-gradient(90deg,#d7def0 0 8px,transparent 8px 16px);margin:18px 0}
+  .edit-thumb{margin-bottom:14px;text-align:center}
+  .edit-thumb img{max-width:100%;max-height:200px;border:2px solid #d7def0;border-radius:12px}
+
+  .profile-list{display:flex;flex-direction:column;gap:8px}
+  .profile-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:2.5px solid var(--ink);border-radius:14px;background:#fbfcff}
+  .profile-item.active{background:#fff7d6}
+  .pi-avatar{width:38px;height:38px;border-radius:50%;background:var(--sky);display:grid;place-items:center;font-size:20px;border:2px solid var(--ink);flex:0 0 auto}
+  .pi-info{flex:1;display:flex;flex-direction:column;min-width:0}
+  .pi-info b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pi-info span{font-size:12px;color:#8a90a2}
+  .ai-list{display:flex;flex-direction:column;gap:8px;margin-bottom:4px}
+  .ai-item{display:flex;align-items:center;gap:8px;padding:9px 10px;border:2.5px solid var(--ink);border-radius:14px;background:#fbfcff;flex-wrap:wrap}
+  .ai-item.active{background:#e9f9ef;border-color:#3bab5f}
+  .ai-info{flex:1;min-width:120px;display:flex;flex-direction:column;min-width:0}
+  .ai-info b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ai-info span{font-size:12px;color:#8a90a2;word-break:break-all;line-height:1.4}
+  .ai-active-badge{font-size:12px;font-weight:800;color:#1f7a43;background:#cdf3da;border-radius:999px;padding:3px 10px;white-space:nowrap}
+  .avatar-picker{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+  .avatar-opt{width:42px;height:42px;border-radius:12px;border:2px solid #d7def0;background:#fff;font-size:21px;cursor:pointer;display:grid;place-items:center;transition:.1s}
+  .avatar-opt:hover{transform:translateY(-2px)}
+  .avatar-opt.active{border-color:var(--blue);background:#eaf3ff;box-shadow:0 0 0 3px rgba(90,169,255,.2)}
+
+  .toast-wrap{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:100;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:max-content;max-width:92vw}
+  .toast{background:var(--ink);color:#fff;padding:11px 20px;border-radius:999px;font-weight:800;font-size:14px;box-shadow:0 8px 24px rgba(43,42,58,.3);animation:pop .3s ease;text-align:center}
+  .toast.ok{background:var(--green)}
+  .toast.err{background:#e0578a}
+  @keyframes pop{from{opacity:0;transform:translateY(-10px) scale(.9)}to{opacity:1;transform:none}}
+
+  .confetti{position:fixed;z-index:99;pointer-events:none;animation:fly 1.3s ease-out forwards}
+  @keyframes fly{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--dx),-46vh) rotate(var(--rot))}}
+
+  .paper-preview{display:none;max-width:820px;margin:24px auto 130px;background:#fff;border:3px solid var(--ink);border-radius:10px;padding:0 40px 40px;box-shadow:var(--shadow);color:#111}
+  .paper-preview.show{display:block}
+  .preview-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0;margin-bottom:8px;border-bottom:2px dashed #d7def0;font-weight:800;font-size:13px;color:#6b7190}
+  .paper-title{text-align:center;font-size:24px;font-weight:900;margin:24px 0 6px;letter-spacing:2px}
+  .paper-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 18px;font-size:13px;color:#444;border-bottom:2px solid #111;padding-bottom:12px;margin-bottom:18px}
+  .p-item{padding:14px 0;border-bottom:1px dashed #cfcfcf;break-inside:avoid;page-break-inside:avoid}
+  .p-q{display:flex;gap:10px;align-items:flex-start}
+  .p-num{font-weight:900;flex:0 0 auto}
+  .p-q img{max-width:46%;max-height:220px;object-fit:contain;border:1px solid #e0e0e0;border-radius:6px;flex:0 0 auto}
+  .p-text{white-space:pre-wrap;font-size:14px;line-height:1.75;flex:1;min-width:0}
+  .p-img img{max-width:100%;max-height:75mm;object-fit:contain;display:block;border:1px solid #e3e3e3;border-radius:6px;padding:2px;margin:6px 0}
+  .p-ans{margin-top:10px;padding:9px 12px;background:#f7f7f7;border-left:4px solid var(--blue);border-radius:6px;font-size:13px;color:#333}
+  .p-ans p{margin:4px 0;line-height:1.6}
+  .p-variants{margin-top:10px;padding:10px 12px;background:#fbfdff;border:1px dashed #b9d3f5;border-radius:8px}
+  .p-vtitle{font-weight:900;font-size:13px;color:#2b6cd4;margin-bottom:4px}
+  .p-vitem{margin-top:6px}
+  .p-vq{white-space:pre-wrap;font-size:13.5px;line-height:1.7}
+  .p-vans{margin-top:3px;font-size:12.5px;color:#555;white-space:pre-wrap}
+  .p-blank{display:block;width:100%}
+
+  /* ===== 学情分析 ===== */
+  .stat-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px}
+  .stat-card{background:#fff;border:3px solid var(--ink);border-radius:16px;padding:14px 10px;text-align:center;box-shadow:var(--shadow-sm)}
+  .stat-num{font-size:26px;font-weight:900;line-height:1.1}
+  .stat-lbl{font-size:12.5px;color:#6b7280;font-weight:800;margin-top:4px}
+  .bar{height:12px;background:#eef2f7;border:2px solid var(--ink);border-radius:999px;overflow:hidden}
+  .bar > i{display:block;height:100%;border-radius:999px;transition:width .4s}
+  .stat-block{margin-top:16px}
+  .stat-block > h3{margin:0 0 10px;font-size:16px}
+  .kp-row{display:flex;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px dashed #e3e6ee;cursor:pointer}
+  .kp-row:last-child{border-bottom:none}
+  .kp-row:hover{background:#f6faff}
+  .kp-name{flex:1;min-width:0;font-weight:800;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .kp-metrics{font-size:12px;color:#6b7280;font-weight:800;white-space:nowrap}
+  .kp-bar{width:120px;flex:0 0 auto}
+  .level-tag{display:inline-block;font-size:11.5px;font-weight:900;padding:2px 9px;border-radius:999px;border:2px solid var(--ink)}
+  .lvl-weak{background:var(--pink-soft)}
+  .lvl-mid{background:#fff3bf}
+  .lvl-good{background:#dcffd6}
+  .dist-bar{display:flex;height:14px;border:2px solid var(--ink);border-radius:999px;overflow:hidden;background:#eef2f7}
+  .dist-bar > i{display:block;height:100%}
+  .dist-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;font-weight:800}
+  .dist-legend .dot{display:inline-block;width:12px;height:12px;border:2px solid var(--ink);border-radius:4px;margin-right:5px;vertical-align:-1px}
+  .spark{display:flex;align-items:flex-end;gap:8px;height:120px;padding:8px 4px 0;border-left:2px solid #e3e6ee;border-bottom:2px solid #e3e6ee}
+  .spark-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%}
+  .spark-bar{width:58%;max-width:40px;background:var(--blue);border:2px solid var(--ink);border-radius:6px 6px 0 0;min-height:3px}
+  .spark-num{font-size:11.5px;font-weight:900}
+  .spark-x{font-size:11px;color:#6b7280;font-weight:800}
+  .attack-item{display:flex;align-items:center;gap:10px;padding:10px 2px}
+  .attack-block{border-bottom:1px dashed #e3e6ee}
+  .attack-block:last-child{border-bottom:none}
+  .attack-txt{flex:1;min-width:0}
+  .attack-txt .t{font-weight:800;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .variant-out{margin-top:8px}
+  .variant-out .vo-item{padding:9px 12px;background:#fbfdff;border:1px dashed #b9d3f5;border-radius:8px;margin-top:6px;font-size:13.5px;line-height:1.7}
+
+  @media print{
+    body > *:not(.paper-preview){display:none!important}
+    html,body{background:#fff!important;padding:0!important}
+    .paper-preview{display:block!important;border:none!important;box-shadow:none!important;margin:0!important;padding:0!important;max-width:none!important;border-radius:0!important}
+    .no-print{display:none!important}
+    @page{size:A4;margin:14mm}
+    .p-q img{max-height:190px}
+    .p-item{page-break-inside:avoid}
+  }
+
+  @media(max-width:680px){
+    .brand .tagline{display:none}
+    .brand h1{font-size:17px}
+    .mascot{width:44px;height:44px}
+    .hero-mascot{width:96px}
+    .hero-panel{align-items:flex-start}
+    .result-body{grid-template-columns:1fr}
+    .result-thumb{max-height:200px}
+    .tab{padding:7px 13px}
+    .kp-bar{width:70px}
+    .stat-num{font-size:22px}
+    .paper-preview{padding:0 18px 24px;margin-bottom:140px}
+    .grid2{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="bg-deco">
+  <div class="blob b1"></div>
+  <div class="blob b2"></div>
+  <div class="blob b3"></div>
+  <div class="blob b4"></div>
+  <span class="star s1">✨</span>
+  <span class="star s2">⭐</span>
+  <span class="star s3">✨</span>
+</div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="mascot" id="brandMascot"></div>
+      <div>
+        <h1>错题小管家</h1>
+        <p class="tagline">把错题变成小星星 ✨</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="profile-chip" id="profileChip" title="切换孩子档案">
+        <span class="pc-avatar" id="chipAvatar">🐣</span>
+        <span class="pc-name" id="chipName">选择孩子</span>
+      </button>
+      <button class="icon-btn" id="settingsBtn" title="设置">⚙️</button>
+    </div>
+  </div>
+</header>
+
+<main class="app-main">
+  <section id="view-capture" class="view active">
+    <div class="panel hero-panel" id="dropZone">
+      <div class="hero-text">
+        <h2>拍下错题，让 AI 当你的小老师 📸</h2>
+        <p>拍照或上传图片 → 框选一道或多道题 → AI 帮你分析错因、找出知识点、给出参考解析。</p>
+        <div class="capture-row">
+          <label class="btn btn-primary btn-lg" id="pickBtn">📷 拍照 / 上传
+            <input type="file" id="fileInput" accept="image/*" hidden>
+          </label>
+          <button class="btn" id="openSettingsFromCapture">⚙️ 设置 AI</button>
+        </div>
+        <p class="hint" id="currentAiHint"></p>
+        <p class="hint">也可以把图片直接拖进来哦～</p>
+      </div>
+      <div class="hero-mascot" id="heroMascot"></div>
+    </div>
+
+    <div id="editorWrap" class="panel hidden">
+      <div class="editor-head">
+        <h3>✏️ 框选题目</h3>
+        <span class="hint">按住并拖动，画出一个框；可以画多个框，一次识别多道题。含图形的题：先框题目，再点「框图示」单独把图形框出来。</span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="editorCanvas"></canvas>
+      </div>
+      <label class="field" style="margin-top:14px"><span>补充信息（可选，能明显提高准确率）</span><textarea id="recogExtra" rows="2" placeholder="可填：孩子的答案 / 老师讲评 / 标准答案 / 题目要求…"></textarea></label>
+      <div class="editor-toolbar">
+        <div class="box-info">已框选 <b id="boxCount">0</b> 道题<span id="figCount" class="fig-count"></span></div>
+        <div class="editor-tools">
+          <button class="btn btn-sm" id="rot90">⟳ 90°</button>
+          <button class="btn btn-sm" id="rot-90">⟲ -90°</button>
+          <button class="btn btn-sm" id="figModeBtn">📐 框图示</button>
+          <button class="btn btn-sm" id="undoBox">↩️ 撤销</button>
+          <button class="btn btn-sm" id="clearBoxes">🗑️ 清空</button>
+          <button class="btn btn-green btn-lg" id="recognizeBtn">✨ AI 识别</button>
+        </div>
+      </div>
+      <div id="recognizeProgress" class="progress-box hidden"></div>
+    </div>
+
+    <div id="aiResults"></div>
+  </section>
+
+  <section id="view-bank" class="view">
+    <div class="panel">
+      <div class="section-title">
+        <h2>📚 错题本</h2>
+        <span id="bankCount" class="count-badge">0 道</span>
+      </div>
+      <div id="reviewBanner" class="review-banner"></div>
+      <div id="bankStatusPills" class="pills status-pills"></div>
+      <div id="bankSubjectPills" class="pills"></div>
+      <div class="filter-row">
+        <select id="bankSource" class="grow"></select>
+        <select id="bankKP" class="grow"></select>
+      </div>
+    </div>
+    <div id="bankList"></div>
+  </section>
+
+  <section id="view-paper" class="view">
+    <div class="panel">
+      <div class="section-title">
+        <h2>🖨️ 组卷打印</h2>
+        <span class="hint">勾选题目，自动排版成试卷</span>
+      </div>
+      <div id="paperSubjectPills" class="pills"></div>
+      <div class="filter-row">
+        <select id="paperSource" class="grow"></select>
+        <select id="paperKP" class="grow"></select>
+      </div>
+      <div class="paper-controls">
+        <div class="field-inline"><span>标题</span><input id="paperTitleInput" value="错题练习卷"></div>
+        <div class="field-inline"><span>模式</span>
+          <select id="paperModeInput">
+            <option value="exam">试卷版（无答案）</option>
+            <option value="review">解析复习版</option>
+          </select>
+        </div>
+        <div class="field-inline"><span>答题留白</span>
+          <select id="paperGapInput">
+            <option value="0">无</option>
+            <option value="20">小（2cm）</option>
+            <option value="35" selected>中（3.5cm）</option>
+            <option value="50">大（5cm）</option>
+            <option value="70">特大（7cm）</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" id="paperVariants"> 附带举一反三（AI 生成）</label>
+        <label class="check"><input type="checkbox" id="paperSelectAll"> 全选当前</label>
+      </div>
+      <div id="paperGenStatus" class="hint" style="margin-top:8px;font-weight:800"></div>
+      <div id="paperPickList" class="pick-list"></div>
+      <div class="paper-foot">
+        <span id="paperSelCount" class="count-badge">已选 0 道</span>
+        <div class="editor-tools">
+          <button class="btn btn-yellow" id="genPaperBtn">📄 生成预览</button>
+          <button class="btn btn-primary" id="printBtn">🖨️ 打印 / 导出 PDF</button>
+          <button class="btn" id="downloadPaperBtn">⬇️ 下载 HTML</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-stats" class="view">
+    <div class="panel">
+      <div class="section-title">
+        <h2>📊 学情分析</h2>
+        <span class="hint" style="margin:0">根据错题自动分析，帮你找到该攻克的薄弱点</span>
+      </div>
+      <div id="statsSubjectPills" class="pills"></div>
+    </div>
+    <div id="statsBody"></div>
+  </section>
+</main>
+
+<nav class="tabbar">
+  <button class="tab active" data-view="capture"><span class="tab-ico">✏️</span>录入</button>
+  <button class="tab" data-view="bank"><span class="tab-ico">📚</span>错题本</button>
+  <button class="tab" data-view="paper"><span class="tab-ico">🖨️</span>组卷</button>
+  <button class="tab" data-view="stats"><span class="tab-ico">📊</span>学情</button>
+</nav>
+
+<div id="paperPreview" class="paper-preview"></div>
+
+<datalist id="sourceOptions"></datalist>
+
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal">
+    <div class="modal-head"><h3>⚙️ AI 接口设置</h3><button class="icon-btn" data-close style="width:36px;height:36px;font-size:15px">✕</button></div>
+    <p class="modal-note">可保存多个 AI 接口并随时切换当前使用。需支持 OpenAI 兼容的 <b>/chat/completions</b> 接口，且模型具备看图能力。Base URL 填到版本号即可，系统会自动补 <b>/chat/completions</b>。<br>示例：OpenRouter → <b>https://openrouter.ai/api/v1</b>；智谱 → https://open.bigmodel.cn/api/paas/v4；DeepSeek → https://api.deepseek.com/v1；商汤 → https://token.sensenova.cn/v1。<br>⚠️ 浏览器直接调用要求接口允许跨域（CORS）。若测试提示"无法连接/跨域"，说明该接口不允许浏览器访问。可换用支持跨域的接口（如 OpenRouter），或先运行同目录的 <b>start-proxy.bat</b>，再把 Base URL 填成 <b>http://127.0.0.1:8787/https://token.sensenova.cn/v1</b>。</p>
+    <div class="section-title" style="margin-bottom:8px">
+      <h4 style="margin:0">🤖 我的 AI 配置</h4>
+      <span class="hint" style="margin:0">选一个作为当前使用</span>
+    </div>
+    <div id="aiConfigList" class="ai-list"></div>
+    <div class="divider"></div>
+    <h4 id="aiFormTitle">➕ 新增 AI</h4>
+    <input type="hidden" id="aiEditId">
+    <label class="field"><span>名称（方便区分）</span><input id="aiName" placeholder="例如：数学识题 / 作文批改"></label>
+    <label class="field" style="margin-top:10px"><span>调用地址（Base URL）</span><input id="cfgBase" placeholder="例如 https://openrouter.ai/api/v1"></label>
+    <label class="field" style="margin-top:10px"><span>API Key</span><input id="cfgKey" type="password" placeholder="sk-..."></label>
+    <label class="field" style="margin-top:10px"><span>模型名称</span><input id="cfgModel" placeholder="例如 google/gemini-2.0-flash-001 / openai/gpt-4o-mini / glm-4v-flash"></label>
+    <div class="modal-actions">
+      <button class="btn" id="testAiBtn">🔌 测试连接</button>
+      <button class="btn hidden" id="aiCancelEdit">取消编辑</button>
+      <button class="btn btn-green" id="saveCfgBtn">💾 保存这个 AI</button>
+    </div>
+    <div class="divider"></div>
+    <h4>💾 数据备份</h4>
+    <p class="hint" id="backupHint" style="margin-top:0">换电脑或清理浏览器前，记得导出备份（含图片）。</p>
+    <div class="modal-actions" style="justify-content:flex-start">
+      <button class="btn" id="exportBtn">导出备份</button>
+      <label class="btn">导入备份<input type="file" id="importInput" accept="application/json" hidden></label>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="profileModal">
+  <div class="modal">
+    <div class="modal-head"><h3>👦 孩子档案</h3><button class="icon-btn" data-close style="width:36px;height:36px;font-size:15px">✕</button></div>
+    <div id="profileList" class="profile-list"></div>
+    <div class="divider"></div>
+    <h4>➕ 添加孩子</h4>
+    <div class="avatar-picker" id="avatarPicker"></div>
+    <div class="grid2">
+      <label class="field"><span>名字 / 昵称</span><input id="newChildName" placeholder="例如：小明"></label>
+      <label class="field"><span>年级</span>
+        <select id="newChildGrade">
+          <option>一年级</option><option>二年级</option><option>三年级</option>
+          <option>四年级</option><option>五年级</option><option>六年级</option>
+          <option>初一</option><option>初二</option><option>初三</option>
+          <option>高一</option><option>高二</option><option>高三</option>
+        </select>
+      </label>
+    </div>
+    <div class="modal-actions"><button class="btn btn-green" id="addChildBtn">添加</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="editModal">
+  <div class="modal">
+    <div class="modal-head"><h3>✏️ 编辑错题</h3><button class="icon-btn" data-close style="width:36px;height:36px;font-size:15px">✕</button></div>
+    <input type="hidden" id="editId">
+    <div class="edit-thumb" id="editThumb"></div>
+    <div class="grid2">
+      <label class="field"><span>科目</span><select id="editSubject"></select></label>
+      <label class="field"><span>来源</span><input id="editSource" list="sourceOptions" placeholder="如：期中试卷"></label>
+    </div>
+    <label class="field" style="margin-top:10px"><span>题目文字</span><textarea id="editText" rows="3"></textarea></label>
+    <label class="field" style="margin-top:10px"><span>错因分析</span><textarea id="editReason" rows="2"></textarea></label>
+    <label class="field" style="margin-top:10px"><span>知识点（用逗号分隔）</span><input id="editKP" placeholder="如：分数加减，通分"></label>
+    <label class="field" style="margin-top:10px"><span>参考答案 / 解析</span><textarea id="editAnswer" rows="2"></textarea></label>
+    <div class="modal-actions">
+      <button class="btn" data-close>取消</button>
+      <button class="btn btn-green" id="saveEditBtn">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+/*__BUNDLE__*/
+</script>
+</body>
+</html>

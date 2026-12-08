@@ -1,0 +1,187 @@
+  /* ===================== 学情分析 ===================== */
+  function clampScore(n){ return Math.max(0, Math.min(100, Math.round(n))); }
+  function qMastery(q){
+    ensureReviewFields(q);
+    var rc = Math.min(q.reviewCount || 0, 3);
+    var base = [18, 45, 65, 85][rc];
+    var penalty = Math.min(35, Math.max(0, (q.wrongCount || 1) - 1) * 8);
+    var s = base - penalty;
+    var lw = q.lastWrongAt || 0;
+    if (lw && (Date.now() - lw) < 3 * 86400000) s -= 12;
+    return clampScore(Math.max(5, s));
+  }
+  function masteryLevel(m){ return m >= 80 ? "good" : (m >= 50 ? "mid" : "weak"); }
+  var LEVEL_LABEL = { good: "已掌握", mid: "巩固中", weak: "薄弱" };
+  function masteryColor(m){ return m >= 80 ? "var(--green)" : (m >= 50 ? "var(--yellow)" : "var(--pink)"); }
+  function levelTag(m){
+    var lv = masteryLevel(m);
+    return '<span class="level-tag lvl-' + lv + '">' + LEVEL_LABEL[lv] + "</span>";
+  }
+  function statCard(num, lbl, color){
+    return '<div class="stat-card"><div class="stat-num" style="color:' + color + '">' + num +
+      '</div><div class="stat-lbl">' + lbl + "</div></div>";
+  }
+  function statsBase(){
+    return state.questions.filter(function(q){
+      return statsFilter.subject === "全部" || q.subject === statsFilter.subject;
+    });
+  }
+  function kpAgg(){
+    var map = {};
+    statsBase().forEach(function(q){
+      (q.knowledgePoints || []).forEach(function(kp){
+        kp = String(kp).trim();
+        if (!kp) return;
+        var e = map[kp];
+        if (!e) e = map[kp] = { kp: kp, count: 0, wrong: 0, sumMastery: 0 };
+        e.count += 1;
+        e.wrong += (q.wrongCount || 1);
+        e.sumMastery += qMastery(q);
+      });
+    });
+    var arr = Object.keys(map).map(function(k){
+      var e = map[k];
+      e.mastery = clampScore(e.sumMastery / e.count);
+      e.level = masteryLevel(e.mastery);
+      e.weakScore = 100 - e.mastery;
+      return e;
+    });
+    arr.sort(function(a, b){ return b.weakScore - a.weakScore; });
+    return arr;
+  }
+  function subjectAgg(){
+    var map = {};
+    statsBase().forEach(function(q){
+      var s = q.subject || "其他";
+      var e = map[s];
+      if (!e) e = map[s] = { subject: s, count: 0, sumMastery: 0 };
+      e.count += 1;
+      e.sumMastery += qMastery(q);
+    });
+    var arr = Object.keys(map).map(function(k){
+      var e = map[k];
+      e.mastery = clampScore(e.sumMastery / e.count);
+      e.level = masteryLevel(e.mastery);
+      return e;
+    });
+    arr.sort(function(a, b){ return a.mastery - b.mastery; });
+    return arr;
+  }
+  function overview(){
+    var qs = statsBase();
+    var due = 0, mastered = 0, sum = 0;
+    qs.forEach(function(q){
+      if (isDueQ(q)) due++; else mastered++;
+      sum += qMastery(q);
+    });
+    var kps = kpAgg();
+    return {
+      total: qs.length,
+      due: due,
+      mastered: mastered,
+      weak: kps.filter(function(e){ return e.level === "weak"; }).length,
+      kpCount: kps.length,
+      mastery: qs.length ? clampScore(sum / qs.length) : 0
+    };
+  }
+  function weeklyInflow(n){
+    n = n || 6;
+    var week = 7 * 86400000;
+    var now = Date.now();
+    var buckets = [];
+    for (var j = 0; j < n; j++){
+      var wstart = new Date(now - (n - j) * week);
+      buckets.push({ label: (wstart.getMonth() + 1) + "/" + wstart.getDate(), count: 0 });
+    }
+    statsBase().forEach(function(q){
+      var k = Math.floor((now - (q.createdAt || 0)) / week);
+      if (k < 0 || k >= n) return;
+      buckets[n - 1 - k].count++;
+    });
+    return buckets;
+  }
+  function statsPanel(title, body){
+    return '<div class="panel stat-block"><h3>' + title + "</h3>" + body + "</div>";
+  }
+  function renderStats(){
+    renderSubjectPills($("#statsSubjectPills"), statsFilter, renderStatsList);
+    renderStatsList();
+  }
+  function renderStatsList(){
+    var el = $("#statsBody");
+    if (!state.currentProfileId) { el.innerHTML = emptyState("先添加孩子档案，才能看到学情分析哦～"); return; }
+    if (!state.questions.length || !statsBase().length) { el.innerHTML = emptyState("还没有错题，去录入几道再来看看吧～"); return; }
+    var ov = overview();
+    var kps = kpAgg();
+
+    var cards = '<div class="stat-cards">' +
+        statCard(ov.total, "错题总数", "var(--blue)") +
+        statCard(ov.due, "待复习", "var(--orange)") +
+        statCard(ov.mastered, "已掌握", "var(--green)") +
+        statCard(ov.weak, "薄弱知识点", "var(--pink)") +
+      "</div>" +
+      '<div style="margin-top:14px">' +
+        '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px;margin-bottom:6px"><span>整体掌握度</span><span>' + ov.mastery + '%</span></div>' +
+        '<div class="bar"><i style="width:' + ov.mastery + '%;background:' + masteryColor(ov.mastery) + '"></i></div>' +
+      "</div>";
+    var html = statsPanel("📈 学情总览", cards);
+
+    var weakRows = kps.filter(function(e){ return e.level !== "good"; }).slice(0, 12);
+    var rankInner = weakRows.length ? weakRows.map(function(e){
+        return '<div class="kp-row" data-kp="' + esc(e.kp) + '">' +
+          '<div class="kp-name">' + esc(e.kp) + levelTag(e.mastery) + "</div>" +
+          '<div class="kp-bar"><div class="bar"><i style="width:' + e.mastery + '%;background:' + masteryColor(e.mastery) + '"></i></div></div>' +
+          '<div class="kp-metrics">错' + e.count + "题 · 错" + e.wrong + "次</div>" +
+        "</div>";
+      }).join("") : '<p class="hint" style="margin:0">太棒了，暂时没有薄弱知识点！</p>';
+    html += statsPanel("🎯 薄弱知识点排行（点一下去复习）", rankInner);
+
+    var subInner = subjectAgg().map(function(e){
+      return '<div style="margin-bottom:10px">' +
+        '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px;margin-bottom:5px">' +
+          "<span>" + (SUBJECT_EMOJI[e.subject] || "") + " " + esc(e.subject) + "</span>" +
+          "<span>" + e.mastery + "% · " + e.count + "题</span></div>" +
+        '<div class="bar"><i style="width:' + e.mastery + '%;background:' + subjectColor(e.subject) + '"></i></div></div>';
+    }).join("");
+    html += statsPanel("📚 各科目掌握度", subInner);
+
+    var good = 0, mid = 0, weak = 0;
+    kps.forEach(function(e){ if (e.level === "good") good++; else if (e.level === "mid") mid++; else weak++; });
+    var tot = kps.length || 1;
+    var distInner = '<div class="dist-bar">' +
+        '<i style="width:' + (good / tot * 100) + '%;background:var(--green)"></i>' +
+        '<i style="width:' + (mid / tot * 100) + '%;background:var(--yellow)"></i>' +
+        '<i style="width:' + (weak / tot * 100) + '%;background:var(--pink)"></i>' +
+      "</div>" +
+      '<div class="dist-legend">' +
+        '<span><span class="dot" style="background:var(--green)"></span>已掌握 ' + good + "</span>" +
+        '<span><span class="dot" style="background:var(--yellow)"></span>巩固中 ' + mid + "</span>" +
+        '<span><span class="dot" style="background:var(--pink)"></span>薄弱 ' + weak + "</span>" +
+      "</div>";
+    html += statsPanel("🔁 复习掌握分布（共 " + kps.length + " 个知识点）", distInner);
+
+    var wk = weeklyInflow(6);
+    var maxC = Math.max(1, Math.max.apply(null, wk.map(function(b){ return b.count; })));
+    var sparkInner = '<div class="spark">' + wk.map(function(b){
+        var h = Math.round(b.count / maxC * 80);
+        return '<div class="spark-col"><span class="spark-num">' + b.count + "</span>" +
+          '<span class="spark-bar" style="height:' + h + 'px"></span>' +
+          '<span class="spark-x">' + b.label + "</span></div>";
+      }).join("") + "</div>";
+    html += statsPanel("📅 近 6 周错题新增趋势", sparkInner);
+
+    var attackQ = statsBase().filter(function(q){ return (q.wrongCount || 1) >= 3; })
+      .sort(function(a, b){ return (b.wrongCount || 1) - (a.wrongCount || 1); }).slice(0, 8);
+    var attackInner = attackQ.length ? attackQ.map(function(q){
+        var t = q.text ? (q.text.length > 40 ? q.text.slice(0, 40) + "…" : q.text) : "（无文字）";
+        return '<div class="attack-block" data-attack="' + q.id + '">' +
+          '<div class="attack-item">' +
+            '<div class="attack-txt"><div class="t">' + esc(t) + "</div>" +
+            '<div class="kp-metrics">' + esc(q.subject || "其他") + " · 错 " + (q.wrongCount || 1) + " 次</div></div>" +
+            '<button class="mini-btn" data-gen-variants="' + q.id + '">生成同类题</button>' +
+          "</div></div>";
+      }).join("") : '<p class="hint" style="margin:0">暂时没有反复出错的题，很不错！</p>';
+    html += statsPanel("🔥 重点攻克（反复出错的题）", attackInner);
+
+    el.innerHTML = html;
+  }

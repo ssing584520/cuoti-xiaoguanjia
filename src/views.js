@@ -1,0 +1,487 @@
+  function renderChip(){
+    var p = currentProfile();
+    if (p){
+      $("#chipAvatar").textContent = p.avatar || "🐣";
+      $("#chipName").textContent = p.name || "孩子";
+    } else {
+      $("#chipAvatar").textContent = "🐣";
+      $("#chipName").textContent = "选择孩子";
+    }
+  }
+
+  function renderSourceDatalist(){
+    var el = $("#sourceOptions");
+    el.innerHTML = uniqueSources(state.questions).map(function(s){
+      return '<option value="' + esc(s) + '"></option>';
+    }).join("");
+  }
+
+  function renderSubjectPills(container, filter, onChange){
+    var subs = uniqueSubjects(state.questions);
+    if (filter.subject !== "全部" && subs.indexOf(filter.subject) < 0) filter.subject = "全部";
+    var html = '<button class="pill ' + (filter.subject === "全部" ? "active" : "") + '" data-subject="全部">全部</button>';
+    html += subs.map(function(s){
+      return '<button class="pill ' + (filter.subject === s ? "active" : "") + '" data-subject="' + esc(s) + '">' +
+        (SUBJECT_EMOJI[s] || "") + " " + esc(s) + "</button>";
+    }).join("");
+    container.innerHTML = html;
+    container.onclick = function(e){
+      var b = e.target.closest("button[data-subject]");
+      if (!b) return;
+      filter.subject = b.dataset.subject;
+      onChange();
+    };
+  }
+  function renderStatusPills(container, filter, onChange){
+    var html = '<button class="pill ' + (filter.review === "全部" ? "active" : "") + '" data-review="全部">全部</button>';
+    html += '<button class="pill ' + (filter.review === "due" ? "active" : "") + '" data-review="due">⏰ 待复习</button>';
+    html += '<button class="pill ' + (filter.review === "mastered" ? "active" : "") + '" data-review="mastered">✅ 已掌握</button>';
+    container.innerHTML = html;
+    container.onclick = function(e){
+      var b = e.target.closest("button[data-review]");
+      if (!b) return;
+      filter.review = b.dataset.review;
+      onChange();
+    };
+  }
+  function updateReviewBanner(){
+    var el = $("#reviewBanner");
+    if (!el) return;
+    var due = state.questions.filter(isDueQ);
+    if (!due.length) {
+      el.classList.remove("show");
+      return;
+    }
+    el.innerHTML = '⏰ 有 <b>' + due.length + '</b> 道错题已到复习时间' +
+      ' <button class="mini-btn" id="reviewBannerGo">查看待复习</button>';
+    el.classList.add("show");
+    var btn = $("#reviewBannerGo");
+    if (btn) btn.onclick = function(){
+      bankFilter.review = "due";
+      renderBank();
+    };
+  }
+  function renderKnowledgePointSelect(select, filter, onChange){
+    var kps = uniqueKnowledgePoints(state.questions);
+    if (filter.kp !== "全部" && kps.indexOf(filter.kp) < 0) filter.kp = "全部";
+    var html = '<option value="全部">全部知识点</option>';
+    html += kps.map(function(k){
+      return '<option value="' + esc(k) + '"' + (k === filter.kp ? " selected" : "") + ">" + esc(k) + "</option>";
+    }).join("");
+    select.innerHTML = html;
+    select.value = filter.kp;
+    select.onchange = function(){ filter.kp = select.value; if (onChange) onChange(); };
+  }
+  function renderSourceSelect(select, filter, onChange){
+    var srcs = uniqueSources(state.questions);
+    var cur = filter.source;
+    var html = '<option value="全部">全部来源</option>';
+    html += srcs.map(function(s){
+      return '<option value="' + esc(s) + '"' + (s === cur ? " selected" : "") + ">" + esc(s) + "</option>";
+    }).join("");
+    select.innerHTML = html;
+    if (srcs.indexOf(cur) < 0) filter.source = "全部";
+    select.value = filter.source;
+    select.onchange = function(){ filter.source = select.value; onChange(); };
+  }
+
+  function bankFiltered(){
+    return state.questions.filter(function(q){
+      if (bankFilter.subject !== "全部" && q.subject !== bankFilter.subject) return false;
+      if (bankFilter.source !== "全部" && (q.source || "") !== bankFilter.source) return false;
+      if (bankFilter.review === "due" && !isDueQ(q)) return false;
+      if (bankFilter.review === "mastered" && isDueQ(q)) return false;
+      if (bankFilter.kp !== "全部" && (q.knowledgePoints || []).indexOf(bankFilter.kp) < 0) return false;
+      return true;
+    }).sort(function(a, b){ return (b.createdAt || 0) - (a.createdAt || 0); });
+  }
+
+  function qCardHTML(q){
+    var kp = (q.knowledgePoints || []).map(function(k){ return '<span class="tag">' + esc(k) + "</span>"; }).join("");
+    var txt = q.text || "";
+    var shortTxt = txt.length > 120 ? txt.slice(0, 120) + "…" : txt;
+    return '<article class="q-card" data-id="' + q.id + '">' +
+      '<div class="q-thumb">' + (q.cropDataUrl ? '<img src="' + q.cropDataUrl + '" alt="题目图片">' : '<span class="no-img">无图片</span>') + "</div>" +
+      '<div class="q-body">' +
+        '<div class="q-top"><span class="badge" style="background:' + subjectColor(q.subject) + '">' + esc(q.subject || "其他") + "</span>" +
+        (q.source ? '<span class="q-source">📍 ' + esc(q.source) + "</span>" : "") +
+        (isDueQ(q) ? '<span class="q-status due">⏰ 待复习</span>' : '<span class="q-status mastered">✅ 已掌握</span>') + "</div>" +
+        (shortTxt ? '<p class="q-text">' + esc(shortTxt) + "</p>" : "") +
+        (kp ? '<div class="tags">' + kp + "</div>" : "") +
+        (q.errorReason ? '<p class="q-reason">💡 ' + esc(q.errorReason) + "</p>" : "") +
+        '<div class="q-foot"><span class="wrong-count">错 ' + (q.wrongCount || 1) + " 次</span></div>" +
+      "</div>" +
+      '<div class="q-actions">' +
+        '<button class="mini-btn" data-act="edit">编辑</button>' +
+        '<button class="mini-btn" data-act="wrong">+1 错</button>' +
+        '<button class="mini-btn ok" data-act="review">复习</button>' +
+        '<button class="mini-btn danger" data-act="del">删除</button>' +
+      "</div>" +
+    "</article>";
+  }
+
+  function emptyState(text){
+    return '<div class="panel empty"><div class="em">' + mascotSVG() + "</div><p>" + esc(text) + "</p></div>";
+  }
+
+  function renderBank(){
+    renderStatusPills($("#bankStatusPills"), bankFilter, renderBank);
+    renderSubjectPills($("#bankSubjectPills"), bankFilter, renderBankList);
+    renderSourceSelect($("#bankSource"), bankFilter, renderBankList);
+    renderKnowledgePointSelect($("#bankKP"), bankFilter, renderBankList);
+    updateReviewBanner();
+    renderBankList();
+  }
+
+  function renderBankList(){
+    var list = bankFiltered();
+    $("#bankCount").textContent = list.length + " 道";
+    var el = $("#bankList");
+    if (!state.currentProfileId) {
+      el.innerHTML = emptyState("先点右上角，添加一个孩子的档案吧～");
+      return;
+    }
+    if (!list.length) {
+      el.innerHTML = emptyState(state.questions.length ? "没有符合条件的错题" : "还没有错题，去录入第一道吧～");
+      return;
+    }
+    el.innerHTML = '<div class="card-grid">' + list.map(qCardHTML).join("") + "</div>";
+  }
+
+  function paperFiltered(){
+    return state.questions.filter(function(q){
+      if (paperFilter.subject !== "全部" && q.subject !== paperFilter.subject) return false;
+      if (paperFilter.source !== "全部" && (q.source || "") !== paperFilter.source) return false;
+      if (paperFilter.kp !== "全部" && (q.knowledgePoints || []).indexOf(paperFilter.kp) < 0) return false;
+      return true;
+    }).sort(function(a, b){ return (a.createdAt || 0) - (b.createdAt || 0); });
+  }
+
+  function renderPaper(){
+    renderSubjectPills($("#paperSubjectPills"), paperFilter, renderPaper);
+    renderSourceSelect($("#paperSource"), paperFilter, renderPaperList);
+    renderKnowledgePointSelect($("#paperKP"), paperFilter, renderPaperList);
+    renderPaperList();
+  }
+
+  function renderPaperList(){
+    var list = paperFiltered();
+    var sa = $("#paperSelectAll");
+    if (sa) sa.checked = list.length > 0 && list.every(function(q){ return !!state.paperSelected[q.id]; });
+    var el = $("#paperPickList");
+    if (!state.currentProfileId) {
+      el.innerHTML = '<p class="hint">先添加孩子档案～</p>';
+      updatePaperCount();
+      return;
+    }
+    if (!list.length) {
+      el.innerHTML = '<p class="hint">没有符合条件的题目</p>';
+      updatePaperCount();
+      return;
+    }
+    el.innerHTML = list.map(function(q){
+      var checked = state.paperSelected[q.id] ? " checked" : "";
+      return '<label class="pick-row">' +
+        '<input type="checkbox" data-id="' + q.id + '"' + checked + ">" +
+        (q.cropDataUrl ? '<img class="pick-thumb" src="' + q.cropDataUrl + '" alt="">' : "") +
+        '<span class="badge" style="background:' + subjectColor(q.subject) + '">' + esc(q.subject || "其他") + "</span>" +
+        '<span class="pick-text">' + (esc((q.text || "").slice(0, 80)) || "（无文字）") + "</span>" +
+        (q.source ? '<span class="pick-src">' + esc(q.source) + "</span>" : "") +
+      "</label>";
+    }).join("");
+    updatePaperCount();
+  }
+
+  function updatePaperCount(){
+    var n = Object.keys(state.paperSelected).filter(function(k){ return state.paperSelected[k]; }).length;
+    $("#paperSelCount").textContent = "已选 " + n + " 道";
+  }
+
+  function subjectOptionsHTML(selected){
+    return SUBJECTS.map(function(s){
+      return '<option value="' + s + '"' + (s === selected ? " selected" : "") + ">" + (SUBJECT_EMOJI[s] || "") + " " + s + "</option>";
+    }).join("");
+  }
+
+  function openEdit(q){
+    $("#editId").value = q.id;
+    $("#editSubject").innerHTML = subjectOptionsHTML(q.subject || "其他");
+    $("#editSubject").value = q.subject || "其他";
+    $("#editSource").value = q.source || "";
+    $("#editText").value = q.text || "";
+    $("#editReason").value = q.errorReason || "";
+    $("#editKP").value = (q.knowledgePoints || []).join("，");
+    $("#editAnswer").value = q.answer || "";
+    $("#editThumb").innerHTML = q.cropDataUrl ? '<img src="' + q.cropDataUrl + '" alt="">' : "";
+    openModal("#editModal");
+  }
+  function saveEdit(){
+    var id = $("#editId").value;
+    var q = null;
+    for (var i = 0; i < state.questions.length; i++) if (state.questions[i].id === id) q = state.questions[i];
+    if (!q) return;
+    q.subject = $("#editSubject").value || "其他";
+    q.source = $("#editSource").value.trim();
+    q.text = $("#editText").value.trim();
+    q.errorReason = $("#editReason").value.trim();
+    q.knowledgePoints = normalizeKP($("#editKP").value);
+    q.answer = $("#editAnswer").value.trim();
+    dbPut("questions", q).then(function(){
+      closeModal("#editModal");
+      renderBank();
+      renderPaper();
+      renderSourceDatalist();
+      toast("已保存", "ok");
+    }).catch(function(err){ toast("保存失败：" + err.message, "err"); });
+  }
+  function deleteQuestion(id){
+    if (!window.confirm("确定删除这道错题吗？")) return;
+    dbDelete("questions", id).then(function(){
+      state.questions = state.questions.filter(function(q){ return q.id !== id; });
+      delete state.paperSelected[id];
+      renderBank();
+      renderPaper();
+      renderSourceDatalist();
+      toast("已删除");
+    });
+  }
+  function bumpWrong(q){
+    q.wrongCount = (q.wrongCount || 1) + 1;
+    q.lastWrongAt = Date.now();
+    q.nextReviewAt = Date.now();
+    dbPut("questions", q).then(function(){
+      renderBank();
+      toast("已记录一次错误，继续加油！", "ok");
+    });
+  }
+
+  function buildPaperDoc(qs, mode, title, variantsMap, gapMm){
+    var prof = currentProfile();
+    var date = new Date().toLocaleDateString("zh-CN");
+    var gap = Number(gapMm) || 0;
+    var blank = gap > 0 ? '<div class="p-blank" style="height:' + gap + 'mm"></div>' : "";
+    var items = qs.map(function(q, i){
+      var img = q.cropDataUrl ? '<div class="p-img"><img src="' + q.cropDataUrl + '" alt=""></div>' : "";
+      var text = '<div class="p-text">' + (q.text ? esc(q.text) : "（此题暂无文字，请先在错题本中补全）") + img + "</div>";
+      var ans = "";
+      if (mode === "review") {
+        ans = '<div class="p-ans">' +
+          (q.errorReason ? "<p><b>错因：</b>" + esc(q.errorReason) + "</p>" : "") +
+          ((q.knowledgePoints && q.knowledgePoints.length) ? "<p><b>知识点：</b>" + q.knowledgePoints.map(function(k){ return esc(k); }).join("、") + "</p>" : "") +
+          (q.answer ? "<p><b>参考：</b>" + esc(q.answer) + "</p>" : "") +
+        "</div>";
+      }
+      var vs = (variantsMap && variantsMap[q.id]) || [];
+      var vhtml = "";
+      if (vs.length) {
+        vhtml = '<div class="p-variants"><div class="p-vtitle">举一反三</div>' + vs.map(function(v, j){
+          return '<div class="p-vitem">' +
+            '<div class="p-vq"><b>变式' + (j + 1) + '：</b>' + esc(v.question) + "</div>" + blank +
+            (mode === "review" && v.answer ? '<div class="p-vans">答案：' + esc(v.answer) + "</div>" : "") +
+          "</div>";
+        }).join("") + "</div>";
+      }
+      return '<div class="p-item"><div class="p-q"><span class="p-num">' + (i + 1) + ".</span>" + text + "</div>" + blank + ans + vhtml + "</div>";
+    }).join("");
+    var header = '<div class="paper-title">' + esc(title) + "</div>" +
+      '<div class="paper-meta">' +
+        "<span>姓名：__________</span>" +
+        "<span>" + esc(prof ? (prof.name || "") + " " + (prof.grade || "") : "") + "</span>" +
+        "<span>日期：" + date + "</span>" +
+        "<span>用时：______　得分：______</span>" +
+      "</div>";
+    return '<div class="paper">' + header + items + "</div>";
+  }
+
+  function selectedQuestions(){
+    var qs = state.questions.filter(function(q){ return state.paperSelected[q.id]; });
+    qs.sort(function(a, b){ return (a.createdAt || 0) - (b.createdAt || 0); });
+    return qs;
+  }
+
+  function showPaperPreview(html){
+    lastPaperHTML = html;
+    var preview = $("#paperPreview");
+    preview.innerHTML = '<div class="preview-bar no-print"><span>📄 预览（打印时自动隐藏本栏）</span>' +
+      '<div class="editor-tools">' +
+        '<button class="btn btn-sm btn-primary" id="previewPrint">🖨️ 打印</button>' +
+        '<button class="btn btn-sm" id="previewClose">关闭预览</button>' +
+      "</div></div>" + lastPaperHTML;
+    paperPreviewOpen = true;
+    var paperTab = document.querySelector('.tab[data-view="paper"]');
+    var onPaper = !!(paperTab && paperTab.classList.contains("active"));
+    preview.classList.toggle("show", onPaper);
+    $("#previewPrint").onclick = doPrint;
+    $("#previewClose").onclick = function(){ preview.classList.remove("show"); paperPreviewOpen = false; };
+    if (onPaper) preview.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function generatePaper(){
+    var qs = selectedQuestions();
+    if (!qs.length) { toast("先勾选要组卷的题目吧", "err"); return Promise.resolve(false); }
+    var mode = $("#paperModeInput").value;
+    var title = $("#paperTitleInput").value.trim() || "错题练习卷";
+    var gap = $("#paperGapInput") ? $("#paperGapInput").value : 0;
+    var withVariants = $("#paperVariants") && $("#paperVariants").checked;
+    if (!withVariants) {
+      showPaperPreview(buildPaperDoc(qs, mode, title, null, gap));
+      toast("试卷已生成，可打印或下载", "ok");
+      return Promise.resolve(true);
+    }
+    if (!hasAIConfig(getAIConfig())) {
+      toast("生成举一反三需要先设置 AI 接口", "err");
+      openModal("#settingsModal");
+      return Promise.resolve(false);
+    }
+    var btn = $("#genPaperBtn");
+    var status = $("#paperGenStatus");
+    var map = {};
+    var i = 0;
+    function setStatus(t){ if (status) status.textContent = t; }
+    if (btn) btn.disabled = true;
+    return new Promise(function(resolve){
+      function step(){
+        if (i >= qs.length) {
+          if (btn) btn.disabled = false;
+          setStatus("");
+          showPaperPreview(buildPaperDoc(qs, mode, title, map, gap));
+          toast("试卷已生成，可打印或下载", "ok");
+          resolve(true);
+          return;
+        }
+        var q = qs[i];
+        if (!q.text) {
+          map[q.id] = [];
+          i++;
+          step();
+          return;
+        }
+        setStatus("正在生成举一反三 " + (i + 1) + " / " + qs.length + "…");
+        generateVariants(q, 2).then(function(list){
+          map[q.id] = list;
+        }).catch(function(err){
+          console.warn("[variants] 生成失败", err);
+          map[q.id] = [];
+        }).then(function(){
+          i++;
+          step();
+        });
+      }
+      step();
+    });
+  }
+
+  function doPrint(){
+    if (!lastPaperHTML) {
+      generatePaper().then(function(ok){
+        if (ok) setTimeout(function(){ window.print(); }, 120);
+      });
+      return;
+    }
+    $("#paperPreview").classList.add("show");
+    paperPreviewOpen = true;
+    setTimeout(function(){ window.print(); }, 80);
+  }
+
+  function downloadPaper(){
+    if (!lastPaperHTML) {
+      generatePaper().then(function(ok){ if (ok) downloadPaperNow(); });
+      return;
+    }
+    downloadPaperNow();
+  }
+
+  var PAPER_DOC_CSS = "<style>" +
+    "body{font-family:'Microsoft YaHei',sans-serif;color:#111;margin:24px;line-height:1.7}" +
+    ".paper-title{text-align:center;font-size:24px;font-weight:900;letter-spacing:2px;margin-bottom:6px}" +
+    ".paper-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 18px;font-size:13px;border-bottom:2px solid #111;padding-bottom:12px;margin-bottom:18px}" +
+    ".p-item{padding:14px 0;border-bottom:1px dashed #cfcfcf;page-break-inside:avoid}" +
+    ".p-q{display:flex;gap:10px;align-items:flex-start}" +
+    ".p-num{font-weight:900}" +
+    ".p-text{white-space:pre-wrap;font-size:14px;flex:1}" +
+    ".p-img img{max-width:100%;max-height:75mm;object-fit:contain;display:block;margin:6px 0}" +
+    ".p-ans{margin-top:8px;padding:9px 12px;background:#f7f7f7;border-left:4px solid #5aa9ff;border-radius:6px;font-size:13px}" +
+    ".p-variants{margin-top:10px;padding:10px 12px;background:#fbfdff;border:1px dashed #b9d3f5;border-radius:8px}" +
+    ".p-vtitle{font-weight:900;font-size:13px;color:#2b6cd4;margin-bottom:4px}" +
+    ".p-vitem{margin-top:6px}" +
+    ".p-vq{white-space:pre-wrap;font-size:13.5px;line-height:1.7}" +
+    ".p-vans{margin-top:3px;font-size:12.5px;color:#555;white-space:pre-wrap}" +
+    ".p-blank{display:block;width:100%}" +
+    "@media print{@page{size:A4;margin:14mm}}" +
+    "</style>";
+
+  function downloadPaperNow(){
+    var title = $("#paperTitleInput").value.trim() || "错题练习卷";
+    var css = PAPER_DOC_CSS;
+    var doc = "<!DOCTYPE html><html lang='zh-CN'><head><meta charset='utf-8'><title>" + esc(title) + "</title>" + css + "</head><body>" + lastPaperHTML + "</body></html>";
+    downloadBlob(new Blob([doc], { type: "text/html;charset=utf-8" }), title + ".html");
+  }
+
+  function renderProfileList(){
+    dbGetAll("questions").then(function(all){
+      var counts = {};
+      all.forEach(function(q){ counts[q.profileId] = (counts[q.profileId] || 0) + 1; });
+      var el = $("#profileList");
+      if (!state.profiles.length) {
+        el.innerHTML = '<p class="hint">还没有孩子档案，先在下面添加一个吧～</p>';
+        return;
+      }
+      el.innerHTML = state.profiles.map(function(p){
+        var active = p.id === state.currentProfileId;
+        return '<div class="profile-item' + (active ? " active" : "") + '">' +
+          '<div class="pi-avatar">' + esc(p.avatar || "🐣") + "</div>" +
+          '<div class="pi-info"><b>' + esc(p.name) + "</b><span>" + esc(p.grade || "") + " · " + (counts[p.id] || 0) + " 道错题</span></div>" +
+          '<button class="mini-btn" data-select="' + p.id + '">' + (active ? "使用中" : "切换") + "</button>" +
+          '<button class="mini-btn danger" data-del="' + p.id + '">删除</button>' +
+        "</div>";
+      }).join("");
+    });
+  }
+  function renderAvatarPicker(){
+    var el = $("#avatarPicker");
+    el.innerHTML = AVATARS.map(function(a){
+      return '<button class="avatar-opt' + (a === state.newAvatar ? " active" : "") + '" data-avatar="' + a + '">' + a + "</button>";
+    }).join("");
+  }
+  function addChild(){
+    var name = $("#newChildName").value.trim();
+    if (!name) { toast("给孩子起个名字吧", "err"); return; }
+    var p = {
+      id: genId(),
+      name: name,
+      grade: $("#newChildGrade").value,
+      avatar: state.newAvatar,
+      createdAt: Date.now()
+    };
+    dbPut("profiles", p).then(function(){
+      state.profiles.push(p);
+      $("#newChildName").value = "";
+      closeModal("#profileModal");
+      toast("已添加 " + name, "ok");
+      celebrate();
+      return switchProfile(p.id);
+    }).catch(function(err){ toast("添加失败：" + err.message, "err"); });
+  }
+  function deleteProfile(id){
+    var p = null;
+    for (var i = 0; i < state.profiles.length; i++) if (state.profiles[i].id === id) p = state.profiles[i];
+    if (!p) return;
+    if (!window.confirm("删除孩子「" + p.name + "」会同时删除其所有错题，确定吗？")) return;
+    dbGetAll("questions").then(function(all){
+      var tasks = all.filter(function(q){ return q.profileId === id; }).map(function(q){ return dbDelete("questions", q.id); });
+      tasks.push(dbDelete("profiles", id));
+      return Promise.all(tasks);
+    }).then(function(){
+      state.profiles = state.profiles.filter(function(x){ return x.id !== id; });
+      if (state.currentProfileId === id) {
+        state.currentProfileId = state.profiles[0] ? state.profiles[0].id : null;
+        localStorage.setItem(CURRENT_KEY, state.currentProfileId || "");
+        state.paperSelected = {};
+        bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部" };
+        paperFilter = { subject: "全部", source: "全部", kp: "全部" };
+      }
+      renderChip();
+      renderProfileList();
+      return loadQuestions().then(function(){ renderBank(); renderPaper(); renderSourceDatalist(); });
+    }).catch(function(err){ toast("删除失败：" + err.message, "err"); });
+  }

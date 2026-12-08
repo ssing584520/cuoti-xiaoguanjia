@@ -1,0 +1,388 @@
+  function loadAISettings(){
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(AI_KEY) || "null"); } catch (e){ raw = null; }
+    var s = { configs: [], activeId: null };
+    if (!raw) return s;
+    if (Array.isArray(raw.configs)) {
+      s.configs = raw.configs.filter(function(c){ return c && c.id; });
+      s.activeId = raw.activeId || (s.configs[0] ? s.configs[0].id : null);
+      return s;
+    }
+    if (raw.baseURL || raw.apiKey || raw.model) {
+      var c = { id: genId(), name: raw.name || "默认 AI", baseURL: raw.baseURL || "", apiKey: raw.apiKey || "", model: raw.model || "" };
+      s.configs.push(c);
+      s.activeId = c.id;
+      saveAISettings(s);
+      return s;
+    }
+    return s;
+  }
+  function saveAISettings(s){ localStorage.setItem(AI_KEY, JSON.stringify(s)); }
+  function getAIConfig(){
+    var s = loadAISettings();
+    for (var i = 0; i < s.configs.length; i++) if (s.configs[i].id === s.activeId) return s.configs[i];
+    return s.configs[0] || {};
+  }
+  function hasAIConfig(c){
+    c = c || getAIConfig();
+    return !!(c.baseURL && c.apiKey && c.model);
+  }
+  function updateAiHint(){
+    var el = $("#currentAiHint");
+    if (!el) return;
+    var c = getAIConfig();
+    if (hasAIConfig(c)) el.textContent = "当前 AI：" + (c.name || "未命名") + "（" + c.model + "）";
+    else el.textContent = "还没有配置 AI，点「设置 AI」添加一个吧～";
+  }
+  function renderAIConfigList(){
+    var s = loadAISettings();
+    var el = $("#aiConfigList");
+    if (!el) return;
+    if (!s.configs.length) {
+      el.innerHTML = '<p class="hint" style="margin:0">还没有 AI 配置，在下面添加一个吧～</p>';
+      return;
+    }
+    el.innerHTML = s.configs.map(function(c){
+      var active = c.id === s.activeId;
+      return '<div class="ai-item' + (active ? " active" : "") + '">' +
+        '<div class="ai-info"><b>' + esc(c.name || "未命名 AI") + "</b><span>" + esc(c.model || "未填模型") + "</span></div>" +
+        (active
+          ? '<span class="ai-active-badge">✓ 当前</span>'
+          : '<button class="mini-btn" data-ai-activate="' + c.id + '">设为当前</button>') +
+        '<button class="mini-btn" data-ai-edit="' + c.id + '">编辑</button>' +
+        '<button class="mini-btn danger" data-ai-del="' + c.id + '">删除</button>' +
+      "</div>";
+    }).join("");
+  }
+  function clearAiForm(){
+    $("#aiEditId").value = "";
+    $("#aiName").value = "";
+    $("#cfgBase").value = "";
+    $("#cfgKey").value = "";
+    $("#cfgModel").value = "";
+    $("#aiFormTitle").textContent = "➕ 新增 AI";
+    var cancel = $("#aiCancelEdit");
+    if (cancel) cancel.classList.add("hidden");
+  }
+  function editAiForm(id){
+    var s = loadAISettings();
+    var c = null;
+    for (var i = 0; i < s.configs.length; i++) if (s.configs[i].id === id) c = s.configs[i];
+    if (!c) return;
+    $("#aiEditId").value = c.id;
+    $("#aiName").value = c.name || "";
+    $("#cfgBase").value = c.baseURL || "";
+    $("#cfgKey").value = c.apiKey || "";
+    $("#cfgModel").value = c.model || "";
+    $("#aiFormTitle").textContent = "✏️ 编辑 AI";
+    var cancel = $("#aiCancelEdit");
+    if (cancel) cancel.classList.remove("hidden");
+    $("#aiName").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  function saveAIConfigFromForm(){
+    var id = $("#aiEditId").value;
+    var name = $("#aiName").value.trim() || "未命名 AI";
+    var baseURL = $("#cfgBase").value.trim();
+    var apiKey = $("#cfgKey").value.trim();
+    var model = $("#cfgModel").value.trim();
+    if (!baseURL || !apiKey || !model) { toast("请把 Base URL、Key、模型都填上", "err"); return; }
+    var s = loadAISettings();
+    if (id) {
+      var found = null;
+      for (var i = 0; i < s.configs.length; i++) if (s.configs[i].id === id) found = s.configs[i];
+      if (found) {
+        found.name = name; found.baseURL = baseURL; found.apiKey = apiKey; found.model = model;
+      } else {
+        s.configs.push({ id: id, name: name, baseURL: baseURL, apiKey: apiKey, model: model });
+      }
+    } else {
+      var cfg = { id: genId(), name: name, baseURL: baseURL, apiKey: apiKey, model: model };
+      s.configs.push(cfg);
+      s.activeId = cfg.id;
+    }
+    if (!s.activeId) s.activeId = s.configs[0] ? s.configs[0].id : null;
+    saveAISettings(s);
+    renderAIConfigList();
+    clearAiForm();
+    updateAiHint();
+    toast("已保存 AI 配置", "ok");
+  }
+  function deleteAIConfig(id){
+    var s = loadAISettings();
+    var c = null;
+    for (var i = 0; i < s.configs.length; i++) if (s.configs[i].id === id) c = s.configs[i];
+    if (!c) return;
+    if (!window.confirm("确定删除 AI「" + (c.name || "未命名") + "」吗？")) return;
+    s.configs = s.configs.filter(function(x){ return x.id !== id; });
+    if (s.activeId === id) s.activeId = s.configs[0] ? s.configs[0].id : null;
+    saveAISettings(s);
+    renderAIConfigList();
+    if ($("#aiEditId").value === id) clearAiForm();
+    updateAiHint();
+    toast("已删除");
+  }
+  function activateAIConfig(id){
+    var s = loadAISettings();
+    var ok = false;
+    for (var i = 0; i < s.configs.length; i++) if (s.configs[i].id === id) ok = true;
+    if (!ok) return;
+    s.activeId = id;
+    saveAISettings(s);
+    renderAIConfigList();
+    updateAiHint();
+    var c = getAIConfig();
+    toast("已切换到 " + (c.name || "该 AI"), "ok");
+  }
+  function endpointOf(base){
+    base = String(base || "").trim().replace(/\/+$/, "");
+    if (/^https?:\/\/openrouter\.ai\/api$/i.test(base)) base += "/v1";
+    if (/^https?:\/\/token\.sensenova\.cn$/i.test(base)) base += "/v1";
+    if (/\/chat\/completions$/i.test(base)) return base;
+    return base + "/chat/completions";
+  }
+  function friendlyFetchError(err){
+    var m = err && err.message ? err.message : String(err);
+    if (/Failed to fetch|NetworkError|Load failed|fetch failed|Network request failed/i.test(m)) {
+      return "无法连接：可能是网络问题，或该接口不允许浏览器直接访问（CORS 限制）。请换用支持跨域的接口，或使用本地代理。";
+    }
+    return m;
+  }
+
+  var SYSTEM_PROMPT = "你是一位严谨、经验丰富的中小学老师，擅长讲透错题。请仔细阅读图片，只输出一个 JSON 对象，不要输出任何解释或 Markdown 代码块。要求：\n" +
+    "1. 先独立、完整地解题。answer 要给出关键步骤和最终答案：数学题写清运算过程，选择题写清正确选项及理由，语文/英语给出参考答案要点。不要编造教材原文或所谓标准答案；信息不全时在 answer 中说明缺少什么条件。\n" +
+    "2. error_reason：图片中能清楚看到学生的作答或批改痕迹时，指出具体错在哪一步、为什么错；看不到时，给出这道题最常见的易错点，并以「（未见学生作答，以下为常见易错点）」开头，不要假装看到了。\n" +
+    "3. knowledge_points 用规范、简短的知识点名称，2~4 个。\n" +
+    "4. 如果用户补充了孩子的答案、老师讲评或标准答案，以补充信息为准来修正 error_reason 和 answer。\n" +
+    "JSON 字段如下：\n" +
+    "{\n" +
+    "  \"subject\": \"从 语文/数学/英语/科学/物理/化学/生物/历史/地理/道德与法治/其他 中选一个\",\n" +
+    "  \"text\": \"完整题目文字，包含选项，保留换行\",\n" +
+    "  \"error_reason\": \"具体错因；或「（未见学生作答，以下为常见易错点）……」\",\n" +
+    "  \"knowledge_points\": [\"相关知识点1\", \"相关知识点2\"],\n" +
+    "  \"answer\": \"参考解答与关键步骤（AI 生成，供核对）\"\n" +
+    "}";
+
+  function cleanJSONText(content){
+    if (Array.isArray(content)) {
+      content = content.map(function(c){ return (c && (c.text || c.content)) || ""; }).join("");
+    }
+    content = String(content || "").trim();
+    var fence = content.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fence) content = fence[1].trim();
+    var s = content.indexOf("{"), e = content.lastIndexOf("}");
+    if (s >= 0 && e > s) content = content.slice(s, e + 1);
+    return content;
+  }
+  function extractJSON(content){
+    try { return JSON.parse(cleanJSONText(content)); } catch (err) { return null; }
+  }
+  function parseAIResult(content){
+    var o = extractJSON(content);
+    if (!o) {
+      return { subject: "其他", text: cleanJSONText(content), errorReason: "", knowledgePoints: [], answer: "" };
+    }
+    return {
+      subject: normalizeSubject(o.subject || o["科目"]),
+      text: o.text || o["题目"] || o.question || "",
+      errorReason: o.error_reason || o.errorReason || o["错因"] || "",
+      knowledgePoints: normalizeKP(o.knowledge_points || o.knowledgePoints || o["知识点"]),
+      answer: o.answer || o["答案"] || ""
+    };
+  }
+
+  function callAIChat(messages, opts){
+    opts = opts || {};
+    var cfg = opts.config || getAIConfig();
+    if (!hasAIConfig(cfg)) return Promise.reject(new Error("NO_CONFIG"));
+    var ctrl = new AbortController();
+    var timer = setTimeout(function(){ ctrl.abort(); }, opts.timeout || 60000);
+    if (opts.signal) {
+      if (opts.signal.aborted) ctrl.abort();
+      else opts.signal.addEventListener("abort", function(){ clearTimeout(timer); ctrl.abort(); });
+    }
+    var body = {
+      model: cfg.model,
+      messages: messages,
+      temperature: opts.temperature != null ? opts.temperature : 0.2,
+      max_tokens: opts.maxTokens || 4096
+    };
+    if (/sensenova/i.test(cfg.baseURL)) body.reasoning_effort = "none";
+    return fetch(endpointOf(cfg.baseURL), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + cfg.apiKey },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    }).then(function(res){
+      clearTimeout(timer);
+      if (!res.ok) {
+        return res.text().then(function(t){
+          var hint = res.status === 404 ? "（地址路径或模型名可能不对）" : "";
+          if (/support image input|image input|vision/i.test(t)) hint = "（该模型不支持图片输入，请换支持看图的模型）";
+          throw new Error("接口返回 " + res.status + hint + "：" + t.slice(0, 180));
+        });
+      }
+      return res.json();
+    }).catch(function(err){
+      clearTimeout(timer);
+      if (err.name === "AbortError") throw new Error("请求超时");
+      console.error("[AI] 请求失败:", endpointOf(cfg.baseURL), err);
+      throw new Error(friendlyFetchError(err));
+    });
+  }
+
+  function extractAIContent(data){
+    if (data && data.error && !data.choices) {
+      var em = (data.error && (data.error.message || data.error.msg)) || JSON.stringify(data.error);
+      throw new Error("接口返回错误：" + String(em).slice(0, 200));
+    }
+    var choice = data && data.choices && data.choices[0];
+    var msg = choice && choice.message;
+    var content = msg && msg.content;
+    if (Array.isArray(content)) {
+      content = content.map(function(c){ return (c && (c.text || c.content)) || ""; }).join("");
+    }
+    if (!content && choice && typeof choice.text === "string") content = choice.text;
+    if (!content && msg) {
+      var think = msg.reasoning || msg.reasoning_content;
+      if (think) {
+        var ts = String(think), a = ts.indexOf("{"), b = ts.lastIndexOf("}");
+        if (a >= 0 && b > a) {
+          var cand = ts.slice(a, b + 1);
+          try {
+            var obj = JSON.parse(cand);
+            if (obj && (obj.text || obj.subject || obj.error_reason || obj.answer || obj.knowledge_points || obj.variants)) content = cand;
+          } catch (e) {}
+        }
+      }
+    }
+    if (!content) {
+      var raw = "";
+      try { raw = JSON.stringify(data); } catch (e) { raw = String(data); }
+      raw = (raw || "").slice(0, 320);
+      var extra = "";
+      if (data && data.data) extra = " 这看起来是图片生成/其它接口的返回，请确认用的是「支持看图的对话模型」。";
+      else if (choice && choice.finish_reason === "length") extra = " 输出被截断了，可能是模型先输出了思考内容或 max_tokens 太小。";
+      else if (msg && (msg.reasoning || msg.reasoning_content)) extra = " 模型只返回了思考内容，没有最终答案，建议调大输出长度或换非推理模型。";
+      else if (msg && msg.refusal) extra = " 模型拒绝回答：" + msg.refusal;
+      throw new Error("接口没有返回可用的文字内容。" + extra + " 原始返回：" + raw);
+    }
+    return content;
+  }
+
+  function callAI(imageDataUrl, extraInfo, figImageUrl, opts){
+    var userText = "请识别这道错题，并按要求返回 JSON。";
+    if (extraInfo) userText += "\n补充信息（优先参考）：" + extraInfo;
+    var content = [{ type: "text", text: userText }];
+    if (figImageUrl) {
+      content[0].text += "\n（有两张图：第一张是题目，第二张是这道题的图形，请一起参考）";
+      content.push({ type: "image_url", image_url: { url: imageDataUrl } });
+      content.push({ type: "image_url", image_url: { url: figImageUrl } });
+    } else {
+      content.push({ type: "image_url", image_url: { url: imageDataUrl } });
+    }
+    return callAIChat([
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: content }
+    ], opts).then(extractAIContent).then(parseAIResult);
+  }
+
+  var VARIANT_SYSTEM = "你是一位中小学老师，擅长根据错题出同类变式练习题。只输出 JSON，不要输出解释或 Markdown 代码块。";
+  function generateVariants(q, n){
+    n = n || 2;
+    var base = "原题：\n" + (q.text || "") + "\n";
+    if (q.subject) base += "学科：" + q.subject + "\n";
+    if (q.knowledgePoints && q.knowledgePoints.length) base += "知识点：" + q.knowledgePoints.join("、") + "\n";
+    base += "\n请出 " + n + " 道与它考点相同、难度相当的变式练习题，不要照抄原题的数字和表述。只输出：\n" +
+      "{\"variants\":[{\"question\":\"题目\",\"answer\":\"答案与简要解析\"}]}";
+    return callAIChat([
+      { role: "system", content: VARIANT_SYSTEM },
+      { role: "user", content: base }
+    ], { maxTokens: 1800, temperature: 0.4 }).then(extractAIContent).then(function(content){
+      var o = extractJSON(content);
+      var list = o && o.variants;
+      if (!Array.isArray(list)) throw new Error("AI 没有返回变式题");
+      return list.map(function(v){
+        return {
+          question: String((v && (v.question || v.q)) || "").trim(),
+          answer: String((v && (v.answer || v.a)) || "").trim()
+        };
+      }).filter(function(v){ return v.question; });
+    });
+  }
+
+  var ANALYZE_SYSTEM = "你是一位严谨、经验丰富的中小学老师。题目文字已经由用户确认，不要重新识别或修改题目文字。请结合题目文字和图片中学生的作答/批改痕迹，重新分析错因，并给出参考答案与解析。只输出一个 JSON 对象，不要输出解释或 Markdown 代码块：\n" +
+    "{\"error_reason\":\"具体错因；若看不到学生作答，给出常见易错点并注明「（未见学生作答，以下为常见易错点）」\",\"answer\":\"参考答案与关键步骤\"}\n" +
+    "如果用户补充了孩子的答案、老师讲评或标准答案，以补充信息为准。";
+  function analyzeQuestion(opts){
+    opts = opts || {};
+    var text = String(opts.text || "").trim();
+    if (!text) return Promise.reject(new Error("题目文字为空，请先补全题目文字"));
+    var userText = "题目文字（已确定，请勿修改）：\n" + text + "\n";
+    if (opts.subject) userText += "学科：" + opts.subject + "\n";
+    if (opts.extraInfo) userText += "补充信息（优先参考）：" + opts.extraInfo + "\n";
+    userText += "\n请重新分析错因并给出答案解析，按要求返回 JSON。";
+    var content = [{ type: "text", text: userText }];
+    if (opts.imageDataUrl) content.push({ type: "image_url", image_url: { url: opts.imageDataUrl } });
+    return callAIChat([
+      { role: "system", content: ANALYZE_SYSTEM },
+      { role: "user", content: content }
+    ]).then(extractAIContent).then(function(raw){
+      var o = extractJSON(raw);
+      if (!o) throw new Error("AI 没有返回可解析的结果");
+      return {
+        errorReason: o.error_reason || o.errorReason || o["错因"] || "",
+        answer: o.answer || o["答案"] || ""
+      };
+    });
+  }
+
+  function loadSettingsForm(){
+    renderAIConfigList();
+    clearAiForm();
+    var hint = $("#backupHint");
+    if (hint) {
+      var last = Number(localStorage.getItem(BACKUP_KEY) || 0);
+      if (!last) hint.textContent = "还没有备份过，建议现在就导出一次（含图片，不含 AI 接口配置）。";
+      else {
+        var days = Math.floor((Date.now() - last) / 86400000);
+        hint.textContent = days <= 0 ? "上次备份：今天（不含 AI 接口配置）。"
+          : (days < 30 ? "上次备份：约 " + days + " 天前。"
+            : "⚠️ 上次备份已是 " + days + " 天前，建议尽快导出一次（含图片，不含 AI 接口配置）。");
+      }
+    }
+  }
+  function testAI(){
+    var c = {
+      baseURL: $("#cfgBase").value.trim(),
+      apiKey: $("#cfgKey").value.trim(),
+      model: $("#cfgModel").value.trim()
+    };
+    if (!hasAIConfig(c)) { toast("请先填写完整的三项信息", "err"); return; }
+    var btn = $("#testAiBtn");
+    btn.disabled = true;
+    var tc = document.createElement("canvas");
+    tc.width = 240; tc.height = 80;
+    var tx = tc.getContext("2d");
+    tx.fillStyle = "#ffffff"; tx.fillRect(0, 0, 240, 80);
+    tx.fillStyle = "#000000"; tx.font = "bold 28px sans-serif"; tx.textAlign = "center"; tx.textBaseline = "middle";
+    tx.fillText("测试图片", 120, 40);
+    var testImg = tc.toDataURL("image/png");
+    callAIChat([
+      { role: "user", content: [
+        { type: "text", text: "请只回复：连接成功" },
+        { type: "image_url", image_url: { url: testImg } }
+      ] }
+    ], { config: c, maxTokens: 20, timeout: 30000 }).then(function(data){
+      var choice = data && data.choices && data.choices[0];
+      if (!choice) {
+        var raw = "";
+        try { raw = JSON.stringify(data); } catch (e) { raw = String(data); }
+        var extra = (data && data.data) ? "（返回像图片生成接口，不是对话模型）" : "";
+        throw new Error("已连通，但返回的不是对话结果" + extra + "：" + (raw || "").slice(0, 180));
+      }
+      toast("连接成功 🎉", "ok");
+    }).catch(function(err){
+      console.error("[AI test] 请求失败:", endpointOf(c.baseURL), err);
+      toast("连接失败：" + friendlyFetchError(err), "err");
+    }).then(function(){ btn.disabled = false; });
+  }

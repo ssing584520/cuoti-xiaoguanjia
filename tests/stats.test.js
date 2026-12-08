@@ -1,0 +1,143 @@
+// 错题小管家 · 统计引擎单元测试
+// 运行： node tests/stats.test.js
+// 说明：从 错题小管家.html 中抽取「学情分析」纯逻辑块，注入最小桩后断言，
+// 保证统计/掌握度逻辑改动后不回退。纯 Node，无第三方依赖。
+
+const fs = require("fs");
+const path = require("path");
+
+const STATS = path.join(__dirname, "..", "src", "stats.js");
+// 统计引擎已拆分到 src/stats.js，直接整块加载（不再从 HTML 切片）。
+const engine = fs.readFileSync(STATS, "utf8");
+
+// ---- 最小桩：仅提供引擎运行所需的最小环境 ----
+const prelude = `
+  var state = { questions: [], currentProfileId: "p1" };
+  var statsFilter = { subject: "全部" };
+  function ensureReviewFields(q){
+    if (typeof q.nextReviewAt !== "number") q.nextReviewAt = q.createdAt || 0;
+    if (typeof q.reviewCount !== "number") q.reviewCount = 0;
+    if (typeof q.lastWrongAt !== "number") q.lastWrongAt = q.createdAt || 0;
+    return q;
+  }
+  function isDueQ(q){ ensureReviewFields(q); return !!(q.nextReviewAt && q.nextReviewAt <= Date.now()); }
+  function subjectColor(){ return "#000"; }
+  var SUBJECT_EMOJI = {};
+  function emptyState(t){ return "EMPTY:" + t; }
+  function renderSubjectPills(){}
+  function $(sel){ return { innerHTML: "" }; }
+  function esc(v){ return String(v == null ? "" : v); }
+  function generateVariants(){ return Promise.resolve([]); }
+  function toast(){}
+`;
+
+const factory = new Function("fnow", prelude + engine + "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, renderStatsList, masteryLevel, clampScore };");
+
+// ---- 断言工具 ----
+let passed = 0, failed = 0;
+function eq(actual, expected, msg) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (ok) { passed++; }
+  else { failed++; console.error("  ✗ " + msg + "\n      期望 " + JSON.stringify(expected) + "，实际 " + JSON.stringify(actual)); }
+}
+function ok(cond, msg) { if (cond) passed++; else { failed++; console.error("  ✗ " + msg); } }
+
+const now = Date.now();
+const DAY = 86400000;
+const api = factory(now);
+
+// 每次需要不同数据时，把数据作为表达式注入工厂。
+function makeWith(questionsExpr) {
+  return new Function("fnow", "day", "var state={questions:[],currentProfileId:'p1'};" +
+    "var statsFilter={subject:'全部'};" +
+    "function ensureReviewFields(q){if(typeof q.nextReviewAt!=='number')q.nextReviewAt=q.createdAt||0;if(typeof q.reviewCount!=='number')q.reviewCount=0;if(typeof q.lastWrongAt!=='number')q.lastWrongAt=q.createdAt||0;return q;}" +
+    "function isDueQ(q){ensureReviewFields(q);return !!(q.nextReviewAt&&q.nextReviewAt<=Date.now());}" +
+    "function subjectColor(){return '#000';}var SUBJECT_EMOJI={};function emptyState(t){return 'EMPTY:'+t;}" +
+    "function renderSubjectPills(){}function $(sel){return {innerHTML:''};}function esc(v){return String(v==null?'':v);}" +
+    "function generateVariants(){return Promise.resolve([]);}function toast(){}" +
+    engine +
+    "\n state.questions = (" + questionsExpr + ");" +
+    "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, renderStatsList, masteryLevel, clampScore, stateGetter: function(){ return state; } };")(now, DAY);
+}
+
+// ---- 用例 ----
+console.log("统计引擎测试\n");
+
+// 1. 单个知识点掌握度 qMastery
+{
+  const q1 = { reviewCount: 0, wrongCount: 4, lastWrongAt: now - 1 * DAY, createdAt: now };
+  const q2 = { reviewCount: 3, wrongCount: 1, lastWrongAt: now - 10 * DAY, createdAt: now - 10 * DAY };
+  const q3 = { reviewCount: 1, wrongCount: 2, lastWrongAt: now - 40 * DAY, createdAt: now - 40 * DAY };
+  eq(api.qMastery(q1), 5, "未复习且错4次：掌握度压到下限 5");
+  eq(api.qMastery(q2), 85, "复习3次、仅错1次且久远：85");
+  eq(api.qMastery(q3), 37, "复习1次、错2次：45-8=37");
+}
+
+// 2. 知识点聚合与排序
+{
+  const A = makeWith("[" +
+    "{id:'1',subject:'数学',knowledgePoints:['分数加减','通分'],wrongCount:4,reviewCount:0,createdAt:fnow-2*day,lastWrongAt:fnow-1*day}," +
+    "{id:'2',subject:'数学',knowledgePoints:['分数加减'],wrongCount:1,reviewCount:3,createdAt:fnow-10*day,lastWrongAt:fnow-10*day,nextReviewAt:fnow+5*day}," +
+    "{id:'3',subject:'英语',knowledgePoints:['时态'],wrongCount:2,reviewCount:1,createdAt:fnow-40*day,lastWrongAt:fnow-40*day,nextReviewAt:fnow-1*day}]");
+  const kp = A.kpAgg();
+  eq(kp.map(e => e.kp), ["通分", "时态", "分数加减"], "薄弱知识点按 weakScore 降序");
+  const frac = kp.find(e => e.kp === "分数加减");
+  eq({ c: frac.count, w: frac.wrong, m: frac.mastery }, { c: 2, w: 5, m: 45 }, "分数加减：2 题/错5次/掌握度45");
+  ok(kp.every(e => e.weakScore === 100 - e.mastery), "weakScore = 100 - mastery");
+
+  // 3. 科目聚合
+  const sub = A.subjectAgg();
+  eq(sub.map(e => e.subject), ["英语", "数学"], "科目按掌握度升序");
+  eq(sub.map(e => e.count), [1, 2], "科目题数正确");
+}
+
+// 4. 总览
+{
+  const A = makeWith("[" +
+    "{id:'1',subject:'数学',knowledgePoints:['分数加减'],wrongCount:4,reviewCount:0,createdAt:fnow-2*day,lastWrongAt:fnow-1*day}," +
+    "{id:'2',subject:'数学',knowledgePoints:['分数加减'],wrongCount:1,reviewCount:3,createdAt:fnow-10*day,lastWrongAt:fnow-10*day,nextReviewAt:fnow+5*day}," +
+    "{id:'3',subject:'英语',knowledgePoints:['时态'],wrongCount:2,reviewCount:1,createdAt:fnow-40*day,lastWrongAt:fnow-40*day,nextReviewAt:fnow-1*day}]");
+  const ov = A.overview();
+  eq({ total: ov.total, due: ov.due, mastered: ov.mastered, kpCount: ov.kpCount }, { total: 3, due: 2, mastered: 1, kpCount: 2 }, "总览计数正确");
+  eq(ov.mastery, 42, "整体掌握度 42");
+}
+
+// 5. 周新增趋势：本周进最后一格，超范围剔除
+{
+  const A = makeWith("[" +
+    "{id:'1',subject:'数学',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow-2*day,lastWrongAt:fnow-2*day}," +
+    "{id:'2',subject:'数学',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow-10*day,lastWrongAt:fnow-10*day}," +
+    "{id:'3',subject:'英语',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow-400*day,lastWrongAt:fnow-400*day}]");
+  const wk = A.weeklyInflow(6);
+  eq(wk.length, 6, "6 个周桶");
+  eq(wk[5].count, 1, "本周（2天前）落在最后一格");
+  eq(wk[4].count, 1, "上周（10天前）落在倒数第二格");
+  eq(wk.slice(0, 4).map(x => x.count), [0, 0, 0, 0], "第 0-3 格为空");
+}
+
+// 6. 边界：无错题
+{
+  const A = makeWith("[]");
+  eq(A.overview(), { total: 0, due: 0, mastered: 0, weak: 0, kpCount: 0, mastery: 0 }, "空数据总览全 0");
+  eq(A.kpAgg(), [], "空数据知识点为空");
+  eq(A.weeklyInflow(6).map(x => x.count), [0, 0, 0, 0, 0, 0], "空数据趋势全 0");
+}
+
+// 7. 等级阈值
+{
+  eq(api.masteryLevel(80), "good", "80 → 已掌握");
+  eq(api.masteryLevel(79), "mid", "79 → 巩固中");
+  eq(api.masteryLevel(50), "mid", "50 → 巩固中");
+  eq(api.masteryLevel(49), "weak", "49 → 薄弱");
+}
+
+// 8. renderStatsList 不抛异常（无档案分支）
+{
+  const A = makeWith("[]");
+  A.stateGetter().currentProfileId = null;
+  try { A.renderStatsList(); ok(true, "renderStatsList 无档案分支可执行"); }
+  catch (e) { ok(false, "renderStatsList 无档案分支抛异常：" + e.message); }
+}
+
+console.log("\n通过 " + passed + "，失败 " + failed);
+process.exit(failed ? 1 : 0);
