@@ -180,6 +180,16 @@
         });
         return;
       }
+      var planBtn = e.target.closest("[data-review-plan]");
+      if (planBtn) {
+        var pid = planBtn.dataset.reviewPlan;
+        var pq = null;
+        for (var k = 0; k < state.questions.length; k++) if (state.questions[k].id === pid) pq = state.questions[k];
+        if (!pq) return;
+        planBtn.disabled = true;
+        reviewQuestion(pq).then(function(){ renderStatsList(); renderBank(); });
+        return;
+      }
     });
 
     $("#paperPickList").addEventListener("change", function(e){

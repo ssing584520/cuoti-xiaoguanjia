@@ -57,7 +57,7 @@ function makeWith(questionsExpr) {
     "function generateVariants(){return Promise.resolve([]);}function toast(){}" +
     engine +
     "\n state.questions = (" + questionsExpr + ");" +
-    "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, renderStatsList, masteryLevel, clampScore, stateGetter: function(){ return state; } };")(now, DAY);
+    "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, reviewSchedule, renderStatsList, masteryLevel, clampScore, stateGetter: function(){ return state; } };")(now, DAY);
 }
 
 // ---- 用例 ----
@@ -137,6 +137,16 @@ console.log("统计引擎测试\n");
   A.stateGetter().currentProfileId = null;
   try { A.renderStatsList(); ok(true, "renderStatsList 无档案分支可执行"); }
   catch (e) { ok(false, "renderStatsList 无档案分支抛异常：" + e.message); }
+}
+
+// 9. 复习计划：按 nextReviewAt 升序（最紧急在前）
+{
+  const A = makeWith("[" +
+    "{id:'1',subject:'数学',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow,nextReviewAt:fnow+5*day}," +
+    "{id:'2',subject:'数学',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow,nextReviewAt:fnow-1*day}," +
+    "{id:'3',subject:'英语',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow,nextReviewAt:fnow+2*day}]");
+  eq(A.reviewSchedule(2).map(q => q.id), ["2", "3"], "复习计划按到期时间升序取前 2 条");
+  eq(A.reviewSchedule().length, 3, "默认列出全部（不足 8 条）");
 }
 
 console.log("\n通过 " + passed + "，失败 " + failed);

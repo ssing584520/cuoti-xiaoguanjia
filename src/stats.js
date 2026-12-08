@@ -100,6 +100,12 @@
     });
     return buckets;
   }
+  function reviewSchedule(limit){
+    limit = limit || 8;
+    return statsBase().slice().sort(function(a, b){
+      return (a.nextReviewAt || 0) - (b.nextReviewAt || 0);
+    }).slice(0, limit);
+  }
   function statsPanel(title, body){
     return '<div class="panel stat-block"><h3>' + title + "</h3>" + body + "</div>";
   }
@@ -169,6 +175,21 @@
           '<span class="spark-x">' + b.label + "</span></div>";
       }).join("") + "</div>";
     html += statsPanel("📅 近 6 周错题新增趋势", sparkInner);
+
+    var sched = reviewSchedule(8);
+    var nowT = Date.now();
+    var schedInner = sched.length ? sched.map(function(q){
+      var at = q.nextReviewAt || 0;
+      var due = at <= nowT;
+      var days = Math.max(1, Math.round((at - nowT) / 86400000));
+      var t = q.text ? (q.text.length > 34 ? q.text.slice(0, 34) + "…" : q.text) : "（无文字）";
+      return '<div class="kp-row" style="cursor:default">' +
+        '<div class="kp-name">' + esc(t) + levelTag(qMastery(q)) + "</div>" +
+        '<div class="kp-metrics">' + (due ? "⏰ 已到期" : "还有 " + days + " 天") + "</div>" +
+        '<button class="mini-btn ok" data-review-plan="' + q.id + '">复习</button>' +
+      "</div>";
+    }).join("") : '<p class="hint" style="margin:0">暂时没有待复习的错题，继续保持！</p>';
+    html += statsPanel("🗓️ 复习计划（按到期时间）", schedInner);
 
     var attackQ = statsBase().filter(function(q){ return (q.wrongCount || 1) >= 3; })
       .sort(function(a, b){ return (b.wrongCount || 1) - (a.wrongCount || 1); }).slice(0, 8);
