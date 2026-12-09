@@ -32,6 +32,18 @@
       onChange();
     };
   }
+  function renderSubjectSelect(select, filter, onChange){
+    if (!select) return;
+    var subs = uniqueSubjects(state.questions);
+    if (filter.subject !== "全部" && subs.indexOf(filter.subject) < 0) filter.subject = "全部";
+    var html = '<option value="全部">全部科目</option>';
+    html += subs.map(function(s){
+      return '<option value="' + esc(s) + '"' + (s === filter.subject ? " selected" : "") + ">" + (SUBJECT_EMOJI[s] || "") + " " + esc(s) + "</option>";
+    }).join("");
+    select.innerHTML = html;
+    select.value = filter.subject;
+    select.onchange = function(){ filter.subject = select.value; if (onChange) onChange(); };
+  }
   function renderStatusPills(container, filter, onChange){
     var html = '<button class="pill ' + (filter.review === "全部" ? "active" : "") + '" data-review="全部">全部</button>';
     html += '<button class="pill ' + (filter.review === "due" ? "active" : "") + '" data-review="due">⏰ 待复习</button>';

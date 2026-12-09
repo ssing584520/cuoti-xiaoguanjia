@@ -280,7 +280,7 @@
   .bar > i{display:block;height:100%;border-radius:999px;transition:width .4s}
   .stat-block{margin-top:16px}
   .stat-block > h3{margin:0 0 10px;font-size:16px}
-  .stats-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px;align-items:start}
+  .stats-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
   .stats-row .stat-block{margin-top:0}
   #statsBody > .stats-row:first-child{margin-top:0}
   @media (max-width:720px){.stats-row{grid-template-columns:1fr}}
@@ -2265,13 +2265,13 @@
     var header =
       '<div class="panel stat-block">' +
         "<h3>📊 学情分析</h3>" +
-        '<div id="statsSubjectPills" class="pills"></div>' +
+        '<label class="field" style="margin-bottom:12px"><span>科目筛选</span><select id="statsSubject"></select></label>' +
         '<div class="modal-actions" style="justify-content:flex-start;margin-top:12px">' +
           '<button class="btn btn-sm btn-green" data-start-redo>🔁 开始重做（到期错题）</button>' +
           '<button class="btn btn-sm" id="weeklyReportBtn">📝 生成周报</button>' +
         "</div>" +
       "</div>";
-    function fillPills(){ renderSubjectPills($("#statsSubjectPills"), statsFilter, renderStatsList); }
+    function fillPills(){ renderSubjectSelect($("#statsSubject"), statsFilter, renderStatsList); }
 
     if (!state.currentProfileId){
       el.innerHTML = header + emptyState("先添加孩子档案，才能看到学情分析哦～");
@@ -2447,6 +2447,18 @@
       filter.subject = b.dataset.subject;
       onChange();
     };
+  }
+  function renderSubjectSelect(select, filter, onChange){
+    if (!select) return;
+    var subs = uniqueSubjects(state.questions);
+    if (filter.subject !== "全部" && subs.indexOf(filter.subject) < 0) filter.subject = "全部";
+    var html = '<option value="全部">全部科目</option>';
+    html += subs.map(function(s){
+      return '<option value="' + esc(s) + '"' + (s === filter.subject ? " selected" : "") + ">" + (SUBJECT_EMOJI[s] || "") + " " + esc(s) + "</option>";
+    }).join("");
+    select.innerHTML = html;
+    select.value = filter.subject;
+    select.onchange = function(){ filter.subject = select.value; if (onChange) onChange(); };
   }
   function renderStatusPills(container, filter, onChange){
     var html = '<button class="pill ' + (filter.review === "全部" ? "active" : "") + '" data-review="全部">全部</button>';

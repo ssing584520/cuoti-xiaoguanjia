@@ -25,6 +25,7 @@ const prelude = `
   var SUBJECT_EMOJI = {};
   function emptyState(t){ return "EMPTY:" + t; }
   function renderSubjectPills(){}
+  function renderSubjectSelect(){}
   function $(sel){ return { innerHTML: "" }; }
   function esc(v){ return String(v == null ? "" : v); }
   function generateVariants(){ return Promise.resolve([]); }
@@ -56,7 +57,7 @@ function makeWith(questionsExpr) {
     "function ensureReviewFields(q){if(typeof q.nextReviewAt!=='number')q.nextReviewAt=q.createdAt||0;if(typeof q.reviewCount!=='number')q.reviewCount=0;if(typeof q.lastWrongAt!=='number')q.lastWrongAt=q.createdAt||0;return q;}" +
     "function isDueQ(q){ensureReviewFields(q);return !!(q.nextReviewAt&&q.nextReviewAt<=Date.now());}" +
     "function subjectColor(){return '#000';}var SUBJECT_EMOJI={};function emptyState(t){return 'EMPTY:'+t;}" +
-    "function renderSubjectPills(){}function $(sel){return {innerHTML:''};}function esc(v){return String(v==null?'':v);}" +
+    "function renderSubjectPills(){}function renderSubjectSelect(){}function $(sel){return {innerHTML:''};}function esc(v){return String(v==null?'':v);}" +
     "function generateVariants(){return Promise.resolve([]);}function toast(){}" +
     "function loadReviewLog(){return {};}function getDailyGoal(){return 5;}" +
     "var _C={concept:{label:'概念不清',advice:'x'},careless:{label:'计算粗心',advice:'y'}};" +

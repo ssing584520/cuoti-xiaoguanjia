@@ -278,13 +278,13 @@
     var header =
       '<div class="panel stat-block">' +
         "<h3>📊 学情分析</h3>" +
-        '<div id="statsSubjectPills" class="pills"></div>' +
+        '<label class="field" style="margin-bottom:12px"><span>科目筛选</span><select id="statsSubject"></select></label>' +
         '<div class="modal-actions" style="justify-content:flex-start;margin-top:12px">' +
           '<button class="btn btn-sm btn-green" data-start-redo>🔁 开始重做（到期错题）</button>' +
           '<button class="btn btn-sm" id="weeklyReportBtn">📝 生成周报</button>' +
         "</div>" +
       "</div>";
-    function fillPills(){ renderSubjectPills($("#statsSubjectPills"), statsFilter, renderStatsList); }
+    function fillPills(){ renderSubjectSelect($("#statsSubject"), statsFilter, renderStatsList); }
 
     if (!state.currentProfileId){
       el.innerHTML = header + emptyState("先添加孩子档案，才能看到学情分析哦～");
