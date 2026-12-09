@@ -181,27 +181,16 @@
       }
       var genBtn = e.target.closest("[data-gen-variants]");
       if (genBtn) {
-        var id = genBtn.dataset.genVariants;
-        var q = null;
-        for (var i = 0; i < state.questions.length; i++) if (state.questions[i].id === id) q = state.questions[i];
+        var q = findQuestion(genBtn.dataset.genVariants);
         if (!q) return;
-        var block = genBtn.closest(".attack-block");
-        var old = genBtn.textContent;
-        genBtn.disabled = true;
-        genBtn.textContent = "生成中…";
-        generateVariants(q, 2).then(function(list){
-          var box = block.querySelector(".variant-out");
-          if (!box) { box = document.createElement("div"); box.className = "variant-out"; block.appendChild(box); }
-          box.innerHTML = list.map(function(v, j){
-            return '<div class="vo-item"><b>变式' + (j + 1) + "：</b>" + esc(v.question) +
-              '<div style="color:#555;margin-top:4px">答案：' + esc(v.answer) + "</div></div>";
-          }).join("");
-        }).catch(function(err){
-          toast("生成失败：" + (err && err.message ? err.message : err), "err");
-        }).then(function(){
-          genBtn.disabled = false;
-          genBtn.textContent = old;
-        });
+        fillAltVariants(genBtn.closest(".attack-block"), q);
+        return;
+      }
+      var regenVBtn = e.target.closest("[data-regen-variants]");
+      if (regenVBtn) {
+        var qv = findQuestion(regenVBtn.dataset.regenVariants);
+        if (!qv) return;
+        fillAltVariants(regenVBtn.closest(".attack-block"), qv, true);
         return;
       }
       var kpBtn = e.target.closest("[data-review-kp]");

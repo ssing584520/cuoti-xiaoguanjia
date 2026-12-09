@@ -271,7 +271,7 @@
     var figChk = $("#editHasFig");
     if (figChk) q.hasFigure = !!figChk.checked;
     var newSig = [q.text, q.answer, q.subject, (q.knowledgePoints || []).join(","), q.hasFigure].join("");
-    if (newSig !== oldSig) q.redoSet = null;   // 题目变了，重做的选项需重生成
+    if (newSig !== oldSig) { q.redoSet = null; q.altVariants = null; }   // 题目变了，重做/变式缓存需重生成
     dbPut("questions", q).then(function(){
       closeModal("#editModal");
       renderBank();
@@ -404,7 +404,7 @@
           return;
         }
         setStatus("正在生成举一反三 " + (i + 1) + " / " + qs.length + "…");
-        generateVariants(q, 2).then(function(list){
+        getAltVariants(q, 2).then(function(list){
           map[q.id] = list;
         }).catch(function(err){
           console.warn("[variants] 生成失败", err);
@@ -844,6 +844,32 @@
     dbPut("questions", q).then(function(){
       renderBank();
       toast("变式题做错了，已加入错题本", "ok");
+    });
+  }
+  // 重点攻克 / 组卷「举一反三」共用：同类变式题同题只生成一次，缓存于 q.altVariants
+  function getAltVariants(q, n, force){
+    n = n || 2;
+    if (!force && q.altVariants && q.altVariants.length) return Promise.resolve(q.altVariants);
+    return generateVariants(q, n).then(function(list){
+      q.altVariants = list;
+      dbPut("questions", q);
+      return list;
+    });
+  }
+  function fillAltVariants(block, q, force){
+    if (!block) return Promise.resolve();
+    var box = block.querySelector(".variant-out");
+    if (!box){ box = document.createElement("div"); box.className = "variant-out"; block.appendChild(box); }
+    box.innerHTML = '<div class="qa-empty" style="padding:6px;display:flex;align-items:center;gap:8px"><span class="spinner"></span>生成中…</div>';
+    return getAltVariants(q, 2, force).then(function(list){
+      box.innerHTML = list.map(function(v, j){
+        return '<div class="vo-item"><b>变式' + (j + 1) + "：</b>" + esc(v.question) +
+          '<div style="color:#555;margin-top:4px">答案：' + esc(v.answer) + "</div></div>";
+      }).join("") + '<button class="mini-btn" data-regen-variants="' + q.id + '">🔄 重新生成</button>';
+    }).catch(function(err){
+      box.innerHTML = '<p class="err-note">生成失败：' + esc(err && err.message ? err.message : err) + "</p>" +
+        '<button class="mini-btn" data-regen-variants="' + q.id + '">🔄 重试</button>';
+      toast("生成失败：" + (err && err.message ? err.message : err), "err");
     });
   }
   function renderVariantChoices(list){
