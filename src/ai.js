@@ -320,6 +320,33 @@
     });
   }
 
+  var VARIANT_MC_SYSTEM = "你是一位中小学老师，擅长根据错题出同类变式单选题。每题 4 个选项、只有一个正确答案，考点与原题相同、难度相当，不要照抄原题的数字和表述。只输出 JSON，不要输出解释或 Markdown 代码块。";
+  function generateVariantChoices(q, n){
+    n = n || 2;
+    var base = "原题：\n" + (q.text || "") + "\n";
+    if (q.subject) base += "学科：" + q.subject + "\n";
+    if (q.knowledgePoints && q.knowledgePoints.length) base += "知识点：" + q.knowledgePoints.join("、") + "\n";
+    base += "\n请出 " + n + " 道与它考点相同、难度相当的单选题，每题 4 个选项，不要照抄原题的数字和表述。只输出：\n" +
+      "{\"variants\":[{\"question\":\"题干\",\"options\":[\"选项A\",\"选项B\",\"选项C\",\"选项D\"],\"answer\":\"正确选项的下标(0-3)\",\"explanation\":\"一句简短解析\"}]}";
+    return callAIChat([
+      { role: "system", content: VARIANT_MC_SYSTEM },
+      { role: "user", content: base }
+    ], { maxTokens: 2000, temperature: 0.4 }).then(extractAIContent).then(function(content){
+      var o = extractJSON(content);
+      var list = o && o.variants;
+      if (!Array.isArray(list)) throw new Error("AI 没有返回变式题");
+      return list.map(function(v){
+        var options = (v && (v.options || v.choices) || []).map(function(x){ return String(x).trim(); }).filter(Boolean);
+        return {
+          question: String((v && (v.question || v.q)) || "").trim(),
+          options: options,
+          answer: (v && (v.answer != null ? v.answer : v.answerIndex)),
+          explanation: String((v && (v.explanation || v.explain)) || "").trim()
+        };
+      }).filter(function(v){ return v.question; });
+    });
+  }
+
   var ANALYZE_SYSTEM = "你是一位严谨、经验丰富的中小学老师。题目文字已经由用户确认，不要重新识别或修改题目文字。请结合题目文字和图片中学生的作答/批改痕迹，重新分析错因，并给出参考答案与解析。只输出一个 JSON 对象，不要输出解释或 Markdown 代码块：\n" +
     "{\"error_reason\":\"具体错因；若看不到学生作答，给出常见易错点并注明「（未见学生作答，以下为常见易错点）」\",\"cause\":\"concept / method / formula / careless / reading / memory / other 之一\",\"answer\":\"参考答案与关键步骤\"}\n" +
     "cause 从 concept(概念不清)/method(思路方法)/formula(公式法则)/careless(计算粗心)/reading(审题不清)/memory(记忆遗忘)/other(其他) 中选最主要的一个。\n" +
