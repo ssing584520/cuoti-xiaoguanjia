@@ -10,7 +10,7 @@ const CORE = path.join(__dirname, "..", "src", "core.js");
 const engine = fs.readFileSync(CORE, "utf8");
 const api = new Function(
   engine +
-  "\n return { esc, normalizeKP, normalizeSubject, reviewIntervalDays, uniqueSubjects, uniqueSources, uniqueKnowledgePoints };"
+  "\n return { esc, normalizeKP, normalizeSubject, uniqueSubjects, uniqueSources, uniqueKnowledgePoints };"
 )();
 
 let passed = 0, failed = 0;
@@ -41,12 +41,6 @@ eq(api.normalizeSubject("数学"), "数学", "已知科目原样保留");
 eq(api.normalizeSubject(" 数学 "), "数学", "科目去空白");
 eq(api.normalizeSubject("其它"), "其他", "「其它」→「其他」");
 eq(api.normalizeSubject("计算机"), "其他", "未知科目 → 其他");
-
-// reviewIntervalDays（间隔表 [1,3,7,14,30,60]）
-eq(api.reviewIntervalDays(0), 1, "count 0 → 第 1 档 1 天");
-eq(api.reviewIntervalDays(1), 1, "count 1 → 1 天");
-eq(api.reviewIntervalDays(3), 7, "count 3 → 7 天");
-eq(api.reviewIntervalDays(99), 60, "超出封顶 60 天");
 
 // unique* 去重
 const qs = [

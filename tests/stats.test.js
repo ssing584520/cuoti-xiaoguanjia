@@ -31,7 +31,7 @@ const prelude = `
   function toast(){}
 `;
 
-const factory = new Function("fnow", prelude + engine + "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, renderStatsList, masteryLevel, clampScore };");
+const factory = new Function("fnow", prelude + engine + "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, renderStatsList, masteryLevel, clampScore, srsNext };");
 
 // ---- 断言工具 ----
 let passed = 0, failed = 0;
@@ -147,6 +147,18 @@ console.log("统计引擎测试\n");
     "{id:'3',subject:'英语',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow,nextReviewAt:fnow+2*day}]");
   eq(A.reviewSchedule(2).map(q => q.id), ["2", "3"], "复习计划按到期时间升序取前 2 条");
   eq(A.reviewSchedule().length, 3, "默认列出全部（不足 8 条）");
+}
+
+// 10. SRS 间隔（SM-2 简化版）
+{
+  eq(api.srsNext({}, "good"), { ease: 2.5, interval: 1, reps: 1 }, "首次 good → 1 天");
+  eq(api.srsNext({ ease: 2.5, interval: 1, reps: 1 }, "good"), { ease: 2.5, interval: 6, reps: 2 }, "二次 good → 6 天");
+  eq(api.srsNext({ ease: 2.5, interval: 6, reps: 2 }, "good"), { ease: 2.5, interval: 15, reps: 3 }, "三次 good → 6×2.5=15 天");
+  eq(api.srsNext({ ease: 2.5, interval: 15, reps: 3 }, "again"), { ease: 2.3, interval: 1, reps: 0 }, "again → 重置为 1 天、ease-0.2");
+  eq(api.srsNext({ ease: 2.5, interval: 10, reps: 3 }, "hard"), { ease: 2.35, interval: 12, reps: 4 }, "hard → 间隔×1.2、ease-0.15");
+  eq(api.srsNext({}, "easy"), { ease: 2.65, interval: 2, reps: 1 }, "首次 easy → 2 天、ease+0.15");
+  eq(api.srsNext({ ease: 1.3, interval: 5, reps: 2 }, "again"), { ease: 1.3, interval: 1, reps: 0 }, "ease 下限 1.3");
+  eq(api.srsNext({ ease: 2.95, interval: 5, reps: 2 }, "easy"), { ease: 3, interval: 20, reps: 3 }, "ease 上限 3.0");
 }
 
 console.log("\n通过 " + passed + "，失败 " + failed);

@@ -1,5 +1,31 @@
   /* ===================== 学情分析 ===================== */
   function clampScore(n){ return Math.max(0, Math.min(100, Math.round(n))); }
+  // SM-2 简化版：根据自评等级调整难度因子 ease 与间隔 interval（天）。
+  // grade: "again"（忘了）/ "hard"（模糊）/ "good"（记得）/ "easy"（简单）
+  function srsNext(st, grade){
+    st = st || {};
+    var ease = typeof st.ease === "number" ? st.ease : 2.5;
+    var interval = typeof st.interval === "number" ? st.interval : 0;
+    var reps = typeof st.reps === "number" ? st.reps : 0;
+    if (grade === "again") {
+      reps = 0;
+      interval = 1;
+      ease = Math.max(1.3, ease - 0.2);
+    } else if (grade === "hard") {
+      ease = Math.max(1.3, ease - 0.15);
+      interval = reps === 0 ? 1 : Math.max(1, Math.round(interval * 1.2));
+      reps += 1;
+    } else if (grade === "easy") {
+      ease = Math.min(3.0, ease + 0.15);
+      interval = reps === 0 ? 2 : (reps === 1 ? 8 : Math.round(interval * ease * 1.3));
+      reps += 1;
+    } else {
+      interval = reps === 0 ? 1 : (reps === 1 ? 6 : Math.round(interval * ease));
+      reps += 1;
+    }
+    interval = Math.max(1, Math.min(interval, 365));
+    return { ease: ease, interval: interval, reps: reps };
+  }
   function qMastery(q){
     ensureReviewFields(q);
     var rc = Math.min(q.reviewCount || 0, 3);

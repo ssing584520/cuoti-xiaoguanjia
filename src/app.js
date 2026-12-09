@@ -248,6 +248,12 @@
     $("#saveEditBtn").onclick = saveEdit;
     $("#followupSendBtn").onclick = sendFollowup;
 
+    $$("[data-start-redo]").forEach(function(b){ b.onclick = startRedo; });
+    $("#redoBody").addEventListener("click", function(e){
+      var g = e.target.closest("[data-grade]");
+      if (g) handleRedoGrade(g.dataset.grade);
+    });
+
     document.addEventListener("click", function(e){
       if (e.target.closest("[data-close]")) {
         var bd = e.target.closest(".modal-backdrop");

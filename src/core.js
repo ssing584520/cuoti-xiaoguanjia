@@ -90,7 +90,6 @@
     if (s === "其它" || s === "其他") return "其他";
     return "其他";
   }
-  var REVIEW_INTERVALS = [1, 3, 7, 14, 30, 60];
   function ensureReviewFields(q){
     if (!q) return q;
     if (typeof q.nextReviewAt !== "number") q.nextReviewAt = (typeof q.createdAt === "number" ? q.createdAt : Date.now());
@@ -102,17 +101,27 @@
     ensureReviewFields(q);
     return !!(q.nextReviewAt && q.nextReviewAt <= Date.now());
   }
-  function reviewIntervalDays(count){
-    var n = Math.min(Math.max(count || 1, 1), REVIEW_INTERVALS.length);
-    return REVIEW_INTERVALS[n - 1];
-  }
-  function reviewQuestion(q){
+  function applyReview(q, grade){
     ensureReviewFields(q);
+    var st = srsNext({ ease: q.ease, interval: q.interval, reps: q.reps }, grade || "good");
+    q.ease = st.ease;
+    q.interval = st.interval;
+    q.reps = st.reps;
     q.reviewCount = (q.reviewCount || 0) + 1;
-    q.nextReviewAt = Date.now() + reviewIntervalDays(q.reviewCount) * 86400000;
+    if (grade === "again") {
+      q.wrongCount = (q.wrongCount || 1) + 1;
+      q.lastWrongAt = Date.now();
+    }
+    q.lastReviewAt = Date.now();
+    q.nextReviewAt = Date.now() + st.interval * 86400000;
+    return q;
+  }
+  function reviewQuestion(q, grade){
+    applyReview(q, grade || "good");
+    var days = q.interval;
     return dbPut("questions", q).then(function(){
       renderBank();
-      toast("已复习，下次 " + reviewIntervalDays(q.reviewCount) + " 天后提醒", "ok");
+      toast(grade === "again" ? "已标记「忘了」，明天再复习" : "已复习，下次 " + days + " 天后提醒", "ok");
     });
   }
   function uniqueSubjects(qs){

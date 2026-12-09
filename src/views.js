@@ -538,3 +538,57 @@
       box.scrollTop = box.scrollHeight;
     }).then(function(){ btn.disabled = false; });
   }
+
+  var redoQueue = [], redoIndex = 0, redoRevealed = false;
+  function startRedo(){
+    var qs = reviewSchedule(10);
+    if (!qs.length) { toast("暂时没有可重做的错题", "err"); return; }
+    redoQueue = qs.map(function(q){ return q.id; });
+    redoIndex = 0;
+    redoRevealed = false;
+    renderRedo();
+    openModal("#redoModal");
+  }
+  function renderRedo(){
+    var body = $("#redoBody");
+    if (redoIndex >= redoQueue.length) {
+      $("#redoHead").textContent = "";
+      body.innerHTML = '<div class="qa-empty">这一轮重做完成，真棒！🎉</div>';
+      return;
+    }
+    var q = findQuestion(redoQueue[redoIndex]);
+    if (!q) { redoIndex++; return renderRedo(); }
+    $("#redoHead").textContent = (redoIndex + 1) + " / " + redoQueue.length;
+    var html = '<div class="redo-q">';
+    if (q.cropDataUrl) html += '<img src="' + q.cropDataUrl + '" alt="">';
+    html += '<div class="redo-text">' + esc(q.text || "（这道题没有文字）") + "</div></div>";
+    if (!redoRevealed) {
+      html += '<div class="modal-actions"><button class="btn btn-green" id="redoShow">👀 显示答案</button></div>';
+    } else {
+      html += '<div class="redo-ans">' +
+        (q.errorReason ? "<p><b>错因：</b>" + esc(q.errorReason) + "</p>" : "") +
+        (q.answer ? "<p><b>参考：</b>" + esc(q.answer) + "</p>" : "") +
+        "</div>" +
+        '<div class="redo-grade"><span class="hint">这道题掌握得怎么样？</span><div class="redo-grade-btns">' +
+          '<button class="mini-btn danger" data-grade="again">😵 忘了</button>' +
+          '<button class="mini-btn warn" data-grade="hard">🤔 模糊</button>' +
+          '<button class="mini-btn ok" data-grade="good">🙂 记得</button>' +
+          '<button class="mini-btn" data-grade="easy">😎 简单</button>' +
+        "</div></div>";
+    }
+    body.innerHTML = html;
+    if (!redoRevealed) $("#redoShow").onclick = function(){ redoRevealed = true; renderRedo(); };
+  }
+  function handleRedoGrade(grade){
+    if (redoIndex >= redoQueue.length) return;
+    var q = findQuestion(redoQueue[redoIndex]);
+    if (!q) return;
+    applyReview(q, grade);
+    dbPut("questions", q).then(function(){
+      redoIndex++;
+      redoRevealed = false;
+      renderRedo();
+      renderBank();
+      renderStatsList();
+    });
+  }
