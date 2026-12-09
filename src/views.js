@@ -113,6 +113,7 @@
       "</div>" +
       '<div class="q-actions">' +
         '<button class="mini-btn" data-act="edit">编辑</button>' +
+        '<button class="mini-btn" data-act="ask">追问</button>' +
         '<button class="mini-btn" data-act="wrong">+1 错</button>' +
         '<button class="mini-btn ok" data-act="review">复习</button>' +
         '<button class="mini-btn danger" data-act="del">删除</button>' +
@@ -484,4 +485,56 @@
       renderProfileList();
       return loadQuestions().then(function(){ renderBank(); renderPaper(); renderSourceDatalist(); });
     }).catch(function(err){ toast("删除失败：" + err.message, "err"); });
+  }
+
+  var followupQId = null;
+  function findQuestion(id){
+    for (var i = 0; i < state.questions.length; i++) if (state.questions[i].id === id) return state.questions[i];
+    return null;
+  }
+  function renderFollowup(){
+    var q = findQuestion(followupQId);
+    var box = $("#followupList");
+    if (!q) { box.innerHTML = ""; return; }
+    $("#followupQText").textContent = (q.text || "（这道题没有文字）").slice(0, 120);
+    var list = q.followups || [];
+    box.innerHTML = list.length ? list.map(function(h){
+      return '<div class="qa-item q"><span class="qa-role">你</span>' + esc(h.q) + "</div>" +
+        '<div class="qa-item a"><span class="qa-role">小老师</span>' + esc(h.a) + "</div>";
+    }).join("") : '<div class="qa-empty">还没有追问，问问这道题吧～</div>';
+    box.scrollTop = box.scrollHeight;
+  }
+  function openFollowup(id){
+    followupQId = id;
+    $("#followupInput").value = "";
+    renderFollowup();
+    openModal("#followupModal");
+  }
+  function sendFollowup(){
+    var q = findQuestion(followupQId);
+    if (!q) return;
+    var input = $("#followupInput");
+    var text = input.value.trim();
+    if (!text) { toast("先输入你的问题", "err"); return; }
+    if (!hasAIConfig(getAIConfig())) { toast("请先在设置里配置 AI 接口", "err"); openModal("#settingsModal"); return; }
+    var btn = $("#followupSendBtn");
+    btn.disabled = true;
+    var box = $("#followupList");
+    box.insertAdjacentHTML("beforeend",
+      '<div class="qa-item q"><span class="qa-role">你</span>' + esc(text) + "</div>" +
+      '<div class="qa-item pending" id="followupPending">小老师正在思考…</div>');
+    box.scrollTop = box.scrollHeight;
+    input.value = "";
+    var history = (q.followups || []).slice();
+    askFollowup(q, text, history).then(function(ans){
+      if (!q.followups) q.followups = [];
+      q.followups.push({ q: text, a: ans, at: Date.now() });
+      return dbPut("questions", q).then(renderFollowup);
+    }).catch(function(err){
+      var pend = $("#followupPending");
+      if (pend) pend.remove();
+      box.insertAdjacentHTML("beforeend",
+        '<div class="qa-item a" style="border-color:#ffc9d6"><span class="qa-role">小老师</span>追问失败：' + esc(err && err.message ? err.message : String(err)) + "</div>");
+      box.scrollTop = box.scrollHeight;
+    }).then(function(){ btn.disabled = false; });
   }

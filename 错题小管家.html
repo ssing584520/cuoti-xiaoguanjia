@@ -320,6 +320,13 @@
     .paper-preview{padding:0 18px 24px;margin-bottom:140px}
     .grid2{grid-template-columns:1fr}
   }
+  .qa-list{display:flex;flex-direction:column;gap:10px;max-height:46vh;overflow:auto;padding:4px 2px}
+  .qa-item{border-radius:14px;padding:9px 12px;font-size:13.5px;line-height:1.65}
+  .qa-item.q{align-self:flex-end;background:#eaf2ff;border:2px solid #c7dcff;max-width:88%;white-space:pre-wrap}
+  .qa-item.a{align-self:flex-start;background:#f6f7fb;border:2px solid #e3e6ee;max-width:92%;white-space:pre-wrap}
+  .qa-item.pending{align-self:flex-start;color:#6b7190;font-style:italic}
+  .qa-role{font-weight:900;font-size:11.5px;color:#6b7190;display:block;margin-bottom:2px}
+  .qa-empty{color:#6b7190;font-size:13px;text-align:center;padding:14px 0}
 </style>
 </head>
 <body>
@@ -549,6 +556,19 @@
     <div class="modal-actions">
       <button class="btn" data-close>取消</button>
       <button class="btn btn-green" id="saveEditBtn">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="followupModal">
+  <div class="modal">
+    <div class="modal-head"><h3>💬 追问这道题</h3><button class="icon-btn" data-close style="width:36px;height:36px;font-size:15px">✕</button></div>
+    <div id="followupQText" class="hint" style="margin:0 0 10px"></div>
+    <div class="qa-list" id="followupList"></div>
+    <label class="field" style="margin-top:12px"><span>你的问题</span><textarea id="followupInput" rows="2" placeholder="例如：这一步为什么要通分？还有别的解法吗？"></textarea></label>
+    <div class="modal-actions">
+      <button class="btn" data-close>关闭</button>
+      <button class="btn btn-green" id="followupSendBtn">发送</button>
     </div>
   </div>
 </div>
@@ -1208,6 +1228,29 @@
         answer: o.answer || o["答案"] || ""
       };
     });
+  }
+
+  var FOLLOWUP_SYSTEM = "你是一位耐心、善于引导的中小学老师，正在就一道具体的错题回答学生的问题。请结合题目文字、参考答案和错因，用学生听得懂的方式讲解，可以分步骤、举例子、指出易错点。回答简洁清晰，不要输出 Markdown 代码块。";
+  function askFollowup(q, question, history){
+    question = String(question || "").trim();
+    if (!question) return Promise.reject(new Error("请输入问题"));
+    var ctx = "这道题：\n" + (q.text || "（无文字）") + "\n";
+    if (q.subject) ctx += "学科：" + q.subject + "\n";
+    if (q.knowledgePoints && q.knowledgePoints.length) ctx += "知识点：" + q.knowledgePoints.join("、") + "\n";
+    if (q.answer) ctx += "参考答案 / 解析：" + q.answer + "\n";
+    if (q.errorReason) ctx += "错因：" + q.errorReason + "\n";
+    var firstContent = [{ type: "text", text: ctx + "\n先了解这道题，接下来用对话回答学生的问题。" }];
+    if (q.cropDataUrl) firstContent.push({ type: "image_url", image_url: { url: q.cropDataUrl } });
+    var messages = [
+      { role: "system", content: FOLLOWUP_SYSTEM },
+      { role: "user", content: firstContent }
+    ];
+    (history || []).forEach(function(h){
+      if (h && h.q) messages.push({ role: "user", content: String(h.q) });
+      if (h && h.a) messages.push({ role: "assistant", content: String(h.a) });
+    });
+    messages.push({ role: "user", content: question });
+    return callAIChat(messages, { maxTokens: 1500, temperature: 0.3 }).then(extractAIContent);
   }
 
   function loadSettingsForm(){
@@ -1920,6 +1963,7 @@
       "</div>" +
       '<div class="q-actions">' +
         '<button class="mini-btn" data-act="edit">编辑</button>' +
+        '<button class="mini-btn" data-act="ask">追问</button>' +
         '<button class="mini-btn" data-act="wrong">+1 错</button>' +
         '<button class="mini-btn ok" data-act="review">复习</button>' +
         '<button class="mini-btn danger" data-act="del">删除</button>' +
@@ -2293,6 +2337,58 @@
     }).catch(function(err){ toast("删除失败：" + err.message, "err"); });
   }
 
+  var followupQId = null;
+  function findQuestion(id){
+    for (var i = 0; i < state.questions.length; i++) if (state.questions[i].id === id) return state.questions[i];
+    return null;
+  }
+  function renderFollowup(){
+    var q = findQuestion(followupQId);
+    var box = $("#followupList");
+    if (!q) { box.innerHTML = ""; return; }
+    $("#followupQText").textContent = (q.text || "（这道题没有文字）").slice(0, 120);
+    var list = q.followups || [];
+    box.innerHTML = list.length ? list.map(function(h){
+      return '<div class="qa-item q"><span class="qa-role">你</span>' + esc(h.q) + "</div>" +
+        '<div class="qa-item a"><span class="qa-role">小老师</span>' + esc(h.a) + "</div>";
+    }).join("") : '<div class="qa-empty">还没有追问，问问这道题吧～</div>';
+    box.scrollTop = box.scrollHeight;
+  }
+  function openFollowup(id){
+    followupQId = id;
+    $("#followupInput").value = "";
+    renderFollowup();
+    openModal("#followupModal");
+  }
+  function sendFollowup(){
+    var q = findQuestion(followupQId);
+    if (!q) return;
+    var input = $("#followupInput");
+    var text = input.value.trim();
+    if (!text) { toast("先输入你的问题", "err"); return; }
+    if (!hasAIConfig(getAIConfig())) { toast("请先在设置里配置 AI 接口", "err"); openModal("#settingsModal"); return; }
+    var btn = $("#followupSendBtn");
+    btn.disabled = true;
+    var box = $("#followupList");
+    box.insertAdjacentHTML("beforeend",
+      '<div class="qa-item q"><span class="qa-role">你</span>' + esc(text) + "</div>" +
+      '<div class="qa-item pending" id="followupPending">小老师正在思考…</div>');
+    box.scrollTop = box.scrollHeight;
+    input.value = "";
+    var history = (q.followups || []).slice();
+    askFollowup(q, text, history).then(function(ans){
+      if (!q.followups) q.followups = [];
+      q.followups.push({ q: text, a: ans, at: Date.now() });
+      return dbPut("questions", q).then(renderFollowup);
+    }).catch(function(err){
+      var pend = $("#followupPending");
+      if (pend) pend.remove();
+      box.insertAdjacentHTML("beforeend",
+        '<div class="qa-item a" style="border-color:#ffc9d6"><span class="qa-role">小老师</span>追问失败：' + esc(err && err.message ? err.message : String(err)) + "</div>");
+      box.scrollTop = box.scrollHeight;
+    }).then(function(){ btn.disabled = false; });
+  }
+
   function switchView(name){
     $$(".view").forEach(function(v){ v.classList.toggle("active", v.id === "view-" + name); });
     $$(".tab").forEach(function(t){ t.classList.toggle("active", t.dataset.view === name); });
@@ -2436,6 +2532,7 @@
       for (var i = 0; i < state.questions.length; i++) if (state.questions[i].id === id) q = state.questions[i];
       if (!q) return;
       if (btn.dataset.act === "edit") openEdit(q);
+      else if (btn.dataset.act === "ask") openFollowup(id);
       else if (btn.dataset.act === "del") deleteQuestion(id);
       else if (btn.dataset.act === "wrong") bumpWrong(q);
       else if (btn.dataset.act === "review") reviewQuestion(q);
@@ -2540,6 +2637,7 @@
     });
 
     $("#saveEditBtn").onclick = saveEdit;
+    $("#followupSendBtn").onclick = sendFollowup;
 
     document.addEventListener("click", function(e){
       if (e.target.closest("[data-close]")) {

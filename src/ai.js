@@ -336,6 +336,29 @@
     });
   }
 
+  var FOLLOWUP_SYSTEM = "你是一位耐心、善于引导的中小学老师，正在就一道具体的错题回答学生的问题。请结合题目文字、参考答案和错因，用学生听得懂的方式讲解，可以分步骤、举例子、指出易错点。回答简洁清晰，不要输出 Markdown 代码块。";
+  function askFollowup(q, question, history){
+    question = String(question || "").trim();
+    if (!question) return Promise.reject(new Error("请输入问题"));
+    var ctx = "这道题：\n" + (q.text || "（无文字）") + "\n";
+    if (q.subject) ctx += "学科：" + q.subject + "\n";
+    if (q.knowledgePoints && q.knowledgePoints.length) ctx += "知识点：" + q.knowledgePoints.join("、") + "\n";
+    if (q.answer) ctx += "参考答案 / 解析：" + q.answer + "\n";
+    if (q.errorReason) ctx += "错因：" + q.errorReason + "\n";
+    var firstContent = [{ type: "text", text: ctx + "\n先了解这道题，接下来用对话回答学生的问题。" }];
+    if (q.cropDataUrl) firstContent.push({ type: "image_url", image_url: { url: q.cropDataUrl } });
+    var messages = [
+      { role: "system", content: FOLLOWUP_SYSTEM },
+      { role: "user", content: firstContent }
+    ];
+    (history || []).forEach(function(h){
+      if (h && h.q) messages.push({ role: "user", content: String(h.q) });
+      if (h && h.a) messages.push({ role: "assistant", content: String(h.a) });
+    });
+    messages.push({ role: "user", content: question });
+    return callAIChat(messages, { maxTokens: 1500, temperature: 0.3 }).then(extractAIContent);
+  }
+
   function loadSettingsForm(){
     renderAIConfigList();
     clearAiForm();

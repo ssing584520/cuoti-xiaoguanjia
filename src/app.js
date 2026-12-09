@@ -141,6 +141,7 @@
       for (var i = 0; i < state.questions.length; i++) if (state.questions[i].id === id) q = state.questions[i];
       if (!q) return;
       if (btn.dataset.act === "edit") openEdit(q);
+      else if (btn.dataset.act === "ask") openFollowup(id);
       else if (btn.dataset.act === "del") deleteQuestion(id);
       else if (btn.dataset.act === "wrong") bumpWrong(q);
       else if (btn.dataset.act === "review") reviewQuestion(q);
@@ -245,6 +246,7 @@
     });
 
     $("#saveEditBtn").onclick = saveEdit;
+    $("#followupSendBtn").onclick = sendFollowup;
 
     document.addEventListener("click", function(e){
       if (e.target.closest("[data-close]")) {
