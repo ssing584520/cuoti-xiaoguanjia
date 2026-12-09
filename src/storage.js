@@ -89,6 +89,7 @@
       renderPaper();
       renderSourceDatalist();
       renderStats();
+      renderBackupBanner();
     });
   }
 
@@ -104,6 +105,7 @@
       downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" }), "错题备份_" + dateStr() + ".json");
       try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch (e) {}
       toast("备份已导出", "ok");
+      renderBackupBanner();
     });
   }
   function importData(file){

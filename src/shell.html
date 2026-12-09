@@ -68,6 +68,9 @@
   .icon-btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
 
   .app-main{max-width:1060px;margin:0 auto;padding:20px 18px 40px}
+  .backup-banner{display:flex;align-items:center;gap:10px;background:#fff7e6;border:3px solid var(--orange);border-radius:16px;padding:10px 14px;margin-bottom:16px;flex-wrap:wrap;box-shadow:var(--shadow-sm)}
+  .backup-banner .bb-icon{font-size:20px}
+  .backup-banner .bb-text{flex:1;min-width:180px;font-size:13px;font-weight:700;color:#7a4b00;line-height:1.5}
   .view{display:none;animation:fadeUp .3s ease}
   .view.active{display:block}
   @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -372,6 +375,12 @@
 </header>
 
 <main class="app-main">
+  <div class="backup-banner hidden" id="backupBanner">
+    <span class="bb-icon">💾</span>
+    <span class="bb-text" id="backupBannerText"></span>
+    <button class="btn btn-sm" id="backupBannerExport">立即备份</button>
+    <button class="btn btn-sm" id="backupBannerLater">稍后</button>
+  </div>
   <section id="view-capture" class="view active">
     <div class="panel hero-panel" id="dropZone">
       <div class="hero-text">

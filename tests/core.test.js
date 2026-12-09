@@ -8,9 +8,19 @@ const path = require("path");
 
 const CORE = path.join(__dirname, "..", "src", "core.js");
 const engine = fs.readFileSync(CORE, "utf8");
+
+// localStorage 桩（backupReminderInfo / 每日打卡用）
+const _ls = {};
+global.localStorage = {
+  getItem: function(k){ return k in _ls ? _ls[k] : null; },
+  setItem: function(k, v){ _ls[k] = String(v); },
+  removeItem: function(k){ delete _ls[k]; },
+  clear: function(){ for (var k in _ls) delete _ls[k]; }
+};
+
 const api = new Function(
   engine +
-  "\n return { esc, normalizeKP, normalizeSubject, uniqueSubjects, uniqueSources, uniqueKnowledgePoints };"
+  "\n return { esc, normalizeKP, normalizeSubject, uniqueSubjects, uniqueSources, uniqueKnowledgePoints, backupReminderInfo, state, BACKUP_KEY };"
 )();
 
 let passed = 0, failed = 0;
@@ -19,6 +29,7 @@ function eq(actual, expected, msg) {
   if (ok) { passed++; }
   else { failed++; console.error("  ✗ " + msg + "\n      期望 " + JSON.stringify(expected) + "，实际 " + JSON.stringify(actual)); }
 }
+function ok(cond, msg) { if (cond) passed++; else { failed++; console.error("  ✗ " + msg); } }
 
 console.log("core 工具测试\n");
 
@@ -52,6 +63,21 @@ const qs = [
 eq(api.uniqueSubjects(qs), ["数学", "英语"], "去重科目（忽略空）");
 eq(api.uniqueSources(qs), ["期中"], "去重来源（忽略空与空格）");
 eq(api.uniqueKnowledgePoints(qs), ["A", "B", "C"], "去重知识点并保序");
+
+// backupReminderInfo
+const DAY = 86400000;
+api.state.profiles = [];
+eq(api.backupReminderInfo(), null, "无档案不提醒备份");
+api.state.profiles = [{ id: "a", createdAt: Date.now() - 10 * DAY }];
+localStorage.removeItem(api.BACKUP_KEY);
+ok(api.backupReminderInfo() && /备份/.test(api.backupReminderInfo().text), "有档案且从未备份 → 提醒");
+api.state.profiles = [{ id: "a", createdAt: Date.now() - 1 * DAY }];
+eq(api.backupReminderInfo(), null, "新建当天不打扰");
+localStorage.setItem(api.BACKUP_KEY, String(Date.now()));
+api.state.profiles = [{ id: "a", createdAt: Date.now() - 100 * DAY }];
+eq(api.backupReminderInfo(), null, "近期已备份不提醒");
+localStorage.setItem(api.BACKUP_KEY, String(Date.now() - 30 * DAY));
+ok(api.backupReminderInfo() && /已 30 天/.test(api.backupReminderInfo().text), "备份超 14 天 → 提醒");
 
 console.log("\n通过 " + passed + "，失败 " + failed);
 process.exit(failed ? 1 : 0);

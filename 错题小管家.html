@@ -69,6 +69,9 @@
   .icon-btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
 
   .app-main{max-width:1060px;margin:0 auto;padding:20px 18px 40px}
+  .backup-banner{display:flex;align-items:center;gap:10px;background:#fff7e6;border:3px solid var(--orange);border-radius:16px;padding:10px 14px;margin-bottom:16px;flex-wrap:wrap;box-shadow:var(--shadow-sm)}
+  .backup-banner .bb-icon{font-size:20px}
+  .backup-banner .bb-text{flex:1;min-width:180px;font-size:13px;font-weight:700;color:#7a4b00;line-height:1.5}
   .view{display:none;animation:fadeUp .3s ease}
   .view.active{display:block}
   @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -373,6 +376,12 @@
 </header>
 
 <main class="app-main">
+  <div class="backup-banner hidden" id="backupBanner">
+    <span class="bb-icon">💾</span>
+    <span class="bb-text" id="backupBannerText"></span>
+    <button class="btn btn-sm" id="backupBannerExport">立即备份</button>
+    <button class="btn btn-sm" id="backupBannerLater">稍后</button>
+  </div>
   <section id="view-capture" class="view active">
     <div class="panel hero-panel" id="dropZone">
       <div class="hero-text">
@@ -808,6 +817,35 @@
     if (n > 0) { try { localStorage.setItem(DAILY_GOAL_KEY, String(n)); } catch (e){} }
   }
 
+  // 备份强提醒：数据只存本机，太久没备份时横幅提示
+  var BACKUP_SNOOZE_KEY = "cuoti_backup_snooze";
+  function backupReminderInfo(){
+    if (!state.profiles.length) return null;
+    var snooze = parseInt(localStorage.getItem(BACKUP_SNOOZE_KEY) || "0", 10);
+    if (snooze && Date.now() - snooze < 86400000) return null;
+    var last = parseInt(localStorage.getItem(BACKUP_KEY) || "0", 10);
+    var oldest = Math.min.apply(null, state.profiles.map(function(p){ return p.createdAt || Date.now(); }));
+    var dataAge = (Date.now() - oldest) / 86400000;
+    if (!last) {
+      if (dataAge < 3) return null;
+      return { text: "已经 " + Math.floor(dataAge) + " 天没备份啦——错题只保存在本机浏览器里。建议现在导出备份，换电脑或清理浏览器都不会丢。" };
+    }
+    var age = (Date.now() - last) / 86400000;
+    if (age < 14) return null;
+    return { text: "距离上次备份已 " + Math.floor(age) + " 天，建议重新导出一次备份。" };
+  }
+  function snoozeBackupReminder(){
+    try { localStorage.setItem(BACKUP_SNOOZE_KEY, String(Date.now())); } catch (e){}
+  }
+  function renderBackupBanner(){
+    var el = $("#backupBanner");
+    if (!el) return;
+    var info = backupReminderInfo();
+    if (!info) { el.classList.add("hidden"); return; }
+    $("#backupBannerText").textContent = info.text;
+    el.classList.remove("hidden");
+  }
+
   var _dbp = null;
   function openDB(){
     if (_dbp) return _dbp;
@@ -899,6 +937,7 @@
       renderPaper();
       renderSourceDatalist();
       renderStats();
+      renderBackupBanner();
     });
   }
 
@@ -914,6 +953,7 @@
       downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" }), "错题备份_" + dateStr() + ".json");
       try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch (e) {}
       toast("备份已导出", "ok");
+      renderBackupBanner();
     });
   }
   function importData(file){
@@ -2860,6 +2900,8 @@
       else if (del) deleteAIConfig(del.dataset.aiDel);
     });
     $("#exportBtn").onclick = exportData;
+    $("#backupBannerExport").onclick = exportData;
+    $("#backupBannerLater").onclick = function(){ snoozeBackupReminder(); renderBackupBanner(); };
     $("#loadDemoBtn").onclick = function(){
       $("#loadDemoBtn").disabled = true;
       loadDemo().catch(function(err){ toast("载入演示数据失败：" + (err && err.message ? err.message : err), "err"); })

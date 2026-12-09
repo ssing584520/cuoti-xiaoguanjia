@@ -189,3 +189,32 @@
     n = parseInt(n, 10);
     if (n > 0) { try { localStorage.setItem(DAILY_GOAL_KEY, String(n)); } catch (e){} }
   }
+
+  // 备份强提醒：数据只存本机，太久没备份时横幅提示
+  var BACKUP_SNOOZE_KEY = "cuoti_backup_snooze";
+  function backupReminderInfo(){
+    if (!state.profiles.length) return null;
+    var snooze = parseInt(localStorage.getItem(BACKUP_SNOOZE_KEY) || "0", 10);
+    if (snooze && Date.now() - snooze < 86400000) return null;
+    var last = parseInt(localStorage.getItem(BACKUP_KEY) || "0", 10);
+    var oldest = Math.min.apply(null, state.profiles.map(function(p){ return p.createdAt || Date.now(); }));
+    var dataAge = (Date.now() - oldest) / 86400000;
+    if (!last) {
+      if (dataAge < 3) return null;
+      return { text: "已经 " + Math.floor(dataAge) + " 天没备份啦——错题只保存在本机浏览器里。建议现在导出备份，换电脑或清理浏览器都不会丢。" };
+    }
+    var age = (Date.now() - last) / 86400000;
+    if (age < 14) return null;
+    return { text: "距离上次备份已 " + Math.floor(age) + " 天，建议重新导出一次备份。" };
+  }
+  function snoozeBackupReminder(){
+    try { localStorage.setItem(BACKUP_SNOOZE_KEY, String(Date.now())); } catch (e){}
+  }
+  function renderBackupBanner(){
+    var el = $("#backupBanner");
+    if (!el) return;
+    var info = backupReminderInfo();
+    if (!info) { el.classList.add("hidden"); return; }
+    $("#backupBannerText").textContent = info.text;
+    el.classList.remove("hidden");
+  }

@@ -233,6 +233,8 @@
       else if (del) deleteAIConfig(del.dataset.aiDel);
     });
     $("#exportBtn").onclick = exportData;
+    $("#backupBannerExport").onclick = exportData;
+    $("#backupBannerLater").onclick = function(){ snoozeBackupReminder(); renderBackupBanner(); };
     $("#loadDemoBtn").onclick = function(){
       $("#loadDemoBtn").disabled = true;
       loadDemo().catch(function(err){ toast("载入演示数据失败：" + (err && err.message ? err.message : err), "err"); })
