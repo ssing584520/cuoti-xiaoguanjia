@@ -741,7 +741,9 @@
     };
     $("#redoNext").onclick = function(){ if (redoPicked) nextRedoCard(); };
     wireVariantChoices($("#redoOriginal"), [orig], onOriginalPick);
-    wireVariantChoices($("#redoVariants"), redoSet.variants || []);
+    wireVariantChoices($("#redoVariants"), redoSet.variants || [], function(i, j, correct){
+      if (correct < 0 || j !== correct) saveWrongVariant(redoSet.variants[i], q);
+    });
   }
   // 原题选择后：按对错定档入 SRS，并允许进入下一题
   function onOriginalPick(i, j, correct, item){
@@ -805,6 +807,44 @@
     var m = s.match(/^[A-Da-d]/);
     if (m) { var idx = m[0].toUpperCase().charCodeAt(0) - 65; return (idx >= 0 && idx < options.length) ? idx : -1; }
     return options.indexOf(s);
+  }
+  // 变式题做错 → 自动收录进错题本（继承原题科目/知识点，按题干去重）
+  function saveWrongVariant(v, src){
+    if (!v) return;
+    var text = String(v.question || "").trim();
+    if (!text) return;
+    if (!state.currentProfileId) { toast("先选择孩子档案", "err"); return; }
+    for (var i = 0; i < state.questions.length; i++){
+      if ((state.questions[i].text || "").trim() === text) return;   // 已在错题本，不重复收录
+    }
+    var correct = normalizeAnswerIndex(v.answer, v.options);
+    var answerText = (correct >= 0 && v.options && v.options[correct]) ? v.options[correct] : (v.answer != null ? String(v.answer) : "");
+    var q = {
+      id: genId(),
+      profileId: state.currentProfileId,
+      createdAt: Date.now(),
+      subject: (src && src.subject) || "其他",
+      source: "变式题",
+      text: text,
+      errorReason: "",
+      cause: "",
+      knowledgePoints: (src && src.knowledgePoints) ? src.knowledgePoints.slice() : [],
+      answer: answerText,
+      cropDataUrl: "",
+      hasFigure: false,
+      figDataUrl: "",
+      wrongCount: 1
+    };
+    if (v.options && v.options.length >= 2){
+      // 已是选择题：固化选项，之后重做这道题不再调用 AI
+      q.redoSet = { original: { options: v.options.slice(), answer: (v.answer != null ? v.answer : correct), explanation: v.explanation || "" }, variants: [] };
+    }
+    ensureReviewFields(q);
+    state.questions.push(q);
+    dbPut("questions", q).then(function(){
+      renderBank();
+      toast("变式题做错了，已加入错题本", "ok");
+    });
   }
   function renderVariantChoices(list){
     return (list || []).map(function(v, i){
@@ -902,7 +942,9 @@
       (redoKp ? '<button class="btn" id="redoDetectAgain">🔁 再复习一轮</button>' : "") +
       '<button class="btn btn-green" id="redoDetectDone">完成</button></div>';
     body.innerHTML = html;
-    wireVariantChoices(body, list);
+    wireVariantChoices(body, list, function(i, j, correct){
+      if (correct < 0 || j !== correct) saveWrongVariant(list[i], detectSource());
+    });
     $("#redoDetectDone").onclick = function(){ closeModal("#redoModal"); };
     var again = $("#redoDetectAgain");
     if (again) again.onclick = function(){ startRedo(redoKp); };
