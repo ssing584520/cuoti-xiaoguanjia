@@ -304,7 +304,8 @@
     var gap = Number(gapMm) || 0;
     var blank = gap > 0 ? '<div class="p-blank" style="height:' + gap + 'mm"></div>' : "";
     var items = qs.map(function(q, i){
-      var img = q.cropDataUrl ? '<div class="p-img"><img src="' + q.cropDataUrl + '" alt=""></div>' : "";
+      var showImg = questionImageUrl(q);
+      var img = showImg ? '<div class="p-img"><img src="' + showImg + '" alt=""></div>' : "";
       var text = '<div class="p-text">' + (q.text ? esc(q.text) : "（此题暂无文字，请先在错题本中补全）") + img + "</div>";
       var ans = "";
       if (mode === "review") {
@@ -604,7 +605,7 @@
     if (!q) { redoIndex++; return renderRedo(); }
     $("#redoHead").textContent = (redoIndex + 1) + " / " + redoQueue.length;
     var html = '<div class="redo-q">';
-    var imgUrl = redoImageUrl(q);
+    var imgUrl = questionImageUrl(q);
     if (imgUrl) html += '<img src="' + imgUrl + '" alt="">';
     html += '<div class="redo-text">' + esc(q.text || "（这道题没有文字）") + "</div></div>";
     if (!redoRevealed) {
