@@ -233,6 +233,11 @@
       else if (del) deleteAIConfig(del.dataset.aiDel);
     });
     $("#exportBtn").onclick = exportData;
+    $("#loadDemoBtn").onclick = function(){
+      $("#loadDemoBtn").disabled = true;
+      loadDemo().catch(function(err){ toast("载入演示数据失败：" + (err && err.message ? err.message : err), "err"); })
+        .then(function(){ $("#loadDemoBtn").disabled = false; closeModal("#settingsModal"); });
+    };
     $("#importInput").onchange = function(e){
       var f = e.target.files && e.target.files[0];
       if (f) importData(f);

@@ -9,7 +9,7 @@ if errorlevel 1 (
   exit /b 1
 )
 set FAIL=0
-for %%F in (stats core ai) do (
+for %%F in (stats core ai storage) do (
   echo.
   echo ===== tests/%%F.test.js =====
   node "tests\%%F.test.js"
