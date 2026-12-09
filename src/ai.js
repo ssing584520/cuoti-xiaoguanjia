@@ -222,6 +222,13 @@
         });
       }
       return res.json();
+    }).then(function(data){
+      if (opts.meter !== false) {
+        var u = data && data.usage;
+        var tk = u ? (u.total_tokens || ((u.prompt_tokens || 0) + (u.completion_tokens || 0))) : 0;
+        meterAICall(tk || 0);
+      }
+      return data;
     }).catch(function(err){
       clearTimeout(timer);
       if (err.name === "AbortError") throw new Error("请求超时");
@@ -359,9 +366,39 @@
     return callAIChat(messages, { maxTokens: 1500, temperature: 0.3 }).then(extractAIContent);
   }
 
+  function renderAIUsage(){
+    var box = $("#aiUsageBox");
+    if (!box) return;
+    var u = loadAIUsage();
+    var now = new Date();
+    var todayE = u[dayKey(now)] || { calls: 0, tokens: 0 };
+    var bars = [], maxC = 1, total7 = 0, token7 = 0;
+    for (var i = 6; i >= 0; i--){
+      var d = new Date(now);
+      d.setDate(d.getDate() - i);
+      var e = u[dayKey(d)] || { calls: 0, tokens: 0 };
+      if (e.calls > maxC) maxC = e.calls;
+      total7 += e.calls;
+      token7 += e.tokens || 0;
+      bars.push({ label: (d.getMonth() + 1) + "/" + d.getDate(), calls: e.calls, tokens: e.tokens || 0 });
+    }
+    var summary = "今天 <b>" + todayE.calls + "</b> 次调用" +
+      (todayE.tokens ? " · 约 <b>" + todayE.tokens + "</b> tokens" : "") +
+      "；近 7 天共 <b>" + total7 + "</b> 次" + (token7 ? " · 约 " + token7 + " tokens" : "") + "。";
+    box.innerHTML = '<div class="ai-usage-summary">' + summary + "</div>" +
+      '<div class="ai-usage-spark">' + bars.map(function(b){
+        var h = Math.round(b.calls / maxC * 44);
+        return '<div class="au-col" title="' + b.label + "：" + b.calls + " 次" + (b.tokens ? " / " + b.tokens + " tokens" : "") + '">' +
+          '<span class="au-num">' + b.calls + "</span>" +
+          '<span class="au-bar" style="height:' + h + 'px"></span>' +
+          '<span class="au-x">' + b.label + "</span></div>";
+      }).join("") + "</div>";
+  }
+
   function loadSettingsForm(){
     renderAIConfigList();
     clearAiForm();
+    renderAIUsage();
     var hint = $("#backupHint");
     if (hint) {
       var last = Number(localStorage.getItem(BACKUP_KEY) || 0);
@@ -395,7 +432,7 @@
         { type: "text", text: "请只回复：连接成功" },
         { type: "image_url", image_url: { url: testImg } }
       ] }
-    ], { config: c, maxTokens: 20, timeout: 30000 }).then(function(data){
+    ], { config: c, maxTokens: 20, timeout: 30000, meter: false }).then(function(data){
       var choice = data && data.choices && data.choices[0];
       if (!choice) {
         var raw = "";

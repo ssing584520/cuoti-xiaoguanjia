@@ -19,8 +19,9 @@ global.localStorage = {
 };
 
 const api = new Function(
+  "function dayKey(d){ d=d||new Date(); function p(n){return n<10?'0'+n:''+n;} return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }" +
   engine +
-  "\n return { esc, normalizeKP, normalizeSubject, uniqueSubjects, uniqueSources, uniqueKnowledgePoints, backupReminderInfo, state, BACKUP_KEY };"
+  "\n return { esc, normalizeKP, normalizeSubject, uniqueSubjects, uniqueSources, uniqueKnowledgePoints, backupReminderInfo, meterAICall, loadAIUsage, dayKey, state, BACKUP_KEY };"
 )();
 
 let passed = 0, failed = 0;
@@ -78,6 +79,15 @@ api.state.profiles = [{ id: "a", createdAt: Date.now() - 100 * DAY }];
 eq(api.backupReminderInfo(), null, "近期已备份不提醒");
 localStorage.setItem(api.BACKUP_KEY, String(Date.now() - 30 * DAY));
 ok(api.backupReminderInfo() && /已 30 天/.test(api.backupReminderInfo().text), "备份超 14 天 → 提醒");
+
+// AI 用量统计
+localStorage.removeItem("cuoti_ai_usage");
+eq(api.loadAIUsage(), {}, "初始用量为空");
+api.meterAICall(120);
+api.meterAICall(0);
+const usage = api.loadAIUsage();
+const todayKey = api.dayKey(new Date());
+eq(usage[todayKey], { calls: 2, tokens: 120 }, "今日累计 2 次 / 120 tokens");
 
 console.log("\n通过 " + passed + "，失败 " + failed);
 process.exit(failed ? 1 : 0);

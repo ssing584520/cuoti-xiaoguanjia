@@ -343,6 +343,12 @@
   .redo-grade{margin-top:14px}
   .redo-grade-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
   .report-text{width:100%;border:3px solid var(--ink);border-radius:14px;padding:12px;font-size:13.5px;line-height:1.7;font-family:inherit;background:#fffef9;resize:vertical}
+  .ai-usage-summary{font-size:13px;font-weight:700;margin-bottom:10px}
+  .ai-usage-spark{display:flex;align-items:flex-end;gap:8px;height:80px;padding:0 2px}
+  .au-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px}
+  .au-num{font-size:11px;font-weight:800;color:#6b7280}
+  .au-bar{width:60%;min-height:3px;background:var(--blue);border-radius:6px 6px 0 0;border:2px solid var(--ink);border-bottom:none}
+  .au-x{font-size:10.5px;color:#9aa3b2;font-weight:700}
 </style>
 </head>
 <body>
@@ -550,6 +556,10 @@
     <div class="modal-actions" style="justify-content:flex-start">
       <button class="btn" id="loadDemoBtn">载入演示数据</button>
     </div>
+    <div class="divider"></div>
+    <h4>📊 AI 用量</h4>
+    <p class="hint" style="margin-top:0">仅统计本机发起的 AI 调用次数（识别 / 分析 / 变式 / 追问），保存在本浏览器。</p>
+    <div id="aiUsageBox"></div>
   </div>
 </div>
 

@@ -233,3 +233,21 @@
     $("#backupBannerText").textContent = info.text;
     el.classList.remove("hidden");
   }
+
+  // 每日 AI 用量：{ "YYYY-MM-DD": { calls, tokens } }，保留最近 180 天
+  var AI_USAGE_KEY = "cuoti_ai_usage";
+  function loadAIUsage(){
+    try { return JSON.parse(localStorage.getItem(AI_USAGE_KEY) || "{}") || {}; }
+    catch (e){ return {}; }
+  }
+  function meterAICall(tokens){
+    var u = loadAIUsage();
+    var t = dayKey(new Date());
+    var e = u[t] || (u[t] = { calls: 0, tokens: 0 });
+    e.calls += 1;
+    if (tokens > 0) e.tokens += tokens;
+    var keys = Object.keys(u).sort();
+    while (keys.length > 180){ delete u[keys.shift()]; }
+    try { localStorage.setItem(AI_USAGE_KEY, JSON.stringify(u)); } catch (e){}
+    return u;
+  }
