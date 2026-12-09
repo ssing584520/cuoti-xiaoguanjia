@@ -8,10 +8,21 @@
 - `错题小管家.html` 是**构建产物**（顶部有「自动生成」注释），**请勿手改**。
 - 源码在 `src/`，改完运行 `node build.js`（或双击 `build.bat`）重新生成。
 
+## 在线访问（GitHub Pages）
+
+仓库可直接开启 GitHub Pages，用别的设备在浏览器里在线使用。
+
+- 入口文件 `index.html` 由 `build.js` 与 `错题小管家.html` **同步生成**（内容一致），**请勿手改**。
+- 开启方式：仓库 → **Settings → Pages → Source** 选 `Deploy from a branch`，Branch 选 `master`、目录 `/ (root)`，保存后访问 `https://<用户名>.github.io/<仓库名>/`。
+- 已提交 `.nojekyll`，避免 Pages 走 Jekyll 处理。
+
+> ⚠️ **在线版与本地版是两套独立数据。** 错题存在各设备浏览器本地（IndexedDB，按“来源”隔离），换设备或换网址都**看不到原来的错题**——要搬数据只能用「导出备份 / 导入备份」。AI 功能还需在**当前设备**配好接口（或本机跑 `node proxy.js`），详见「数据与备份」。
+
 ## 目录结构
 
 ```
 错题小管家.html      构建产物（双击使用）
+index.html           构建产物副本（GitHub Pages 入口）
 build.js             构建脚本：按序拼 src/*.js，注入 shell.html
 build.bat            双击运行构建
 src/

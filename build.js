@@ -50,8 +50,10 @@ function main() {
   html = html.replace(/^(<!DOCTYPE html>\r?\n)/i, "$1" + gen + "\n");
 
   fs.writeFileSync(OUT, html, "utf8");
+  // 同时输出 index.html：GitHub Pages 等静态托管用它做入口，内容与产物一致
+  fs.writeFileSync(path.join(ROOT, "index.html"), html, "utf8");
 
-  console.log("错题小管家.html 已生成");
+  console.log("错题小管家.html 已生成（同步输出 index.html）");
   parts.forEach(function (p) { console.log("  src/" + (p.name + ".js").padEnd(14) + p.lines + " 行"); });
   const totalLines = html.split("\n").length - 1;
   const bytes = Buffer.byteLength(html, "utf8");
