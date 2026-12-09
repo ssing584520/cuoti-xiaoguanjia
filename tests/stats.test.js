@@ -58,7 +58,7 @@ function makeWith(questionsExpr) {
     "function loadReviewLog(){return {};}function getDailyGoal(){return 5;}" +
     engine +
     "\n state.questions = (" + questionsExpr + ");" +
-    "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, reviewSchedule, renderStatsList, masteryLevel, clampScore, stateGetter: function(){ return state; } };")(now, DAY);
+    "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, reviewSchedule, renderStatsList, masteryLevel, clampScore, stateGetter: function(){ return state; }, kpSchedule };")(now, DAY);
 }
 
 // ---- 用例 ----
@@ -196,6 +196,26 @@ console.log("统计引擎测试\n");
   ok(/还有 3 道错题待复习/.test(txt), "周报含待复习数");
   const empty = api.composeReport({ name: "宝贝", date: "2026-12-09", total: 0, kpCount: 0, mastery: 0, levelText: "薄弱", weekDays: 0, weekDone: 0, weak: [], subs: [], due: 0 });
   ok(/暂无薄弱知识点/.test(empty) && /暂无数据/.test(empty), "空数据周报有兜底文案");
+}
+
+// 13. 知识点维度复习日程 kpSchedule
+{
+  const A = makeWith("[" +
+    "{id:'1',subject:'数学',knowledgePoints:['分数加减','通分'],wrongCount:4,reviewCount:0,createdAt:fnow-2*day,lastWrongAt:fnow-1*day,nextReviewAt:fnow-1*day}," +
+    "{id:'2',subject:'数学',knowledgePoints:['分数加减'],wrongCount:1,reviewCount:3,createdAt:fnow-10*day,lastWrongAt:fnow-10*day,nextReviewAt:fnow+5*day}," +
+    "{id:'3',subject:'英语',knowledgePoints:['时态'],wrongCount:2,reviewCount:1,createdAt:fnow-40*day,lastWrongAt:fnow-40*day,nextReviewAt:fnow-3*day}]");
+  const ks = A.kpSchedule(now);
+  eq(ks.map(e => e.kp), ["通分", "时态", "分数加减"], "同到期数下按薄弱度排序");
+  const frac = ks.find(e => e.kp === "分数加减");
+  eq({ total: frac.total, due: frac.dueCount }, { total: 2, due: 1 }, "分数加减：共2题、1题到期");
+  const t = ks.find(e => e.kp === "时态");
+  ok(t.nextAt <= now, "时态已到期，nextAt ≤ now");
+  const B = makeWith("[" +
+    "{id:'1',subject:'数学',knowledgePoints:['方程'],wrongCount:1,reviewCount:2,createdAt:fnow,lastWrongAt:fnow,nextReviewAt:fnow+3*day}]");
+  const e0 = B.kpSchedule(now).find(e => e.kp === "方程");
+  eq(e0.dueCount, 0, "未到期知识点 dueCount=0");
+  ok(e0.nextAt > now, "未到期知识点 nextAt 在未来");
+  eq(makeWith("[]").kpSchedule(now), [], "空数据日程为空");
 }
 
 console.log("\n通过 " + passed + "，失败 " + failed);

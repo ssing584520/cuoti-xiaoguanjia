@@ -540,8 +540,10 @@
   }
 
   var redoQueue = [], redoIndex = 0, redoRevealed = false;
-  function startRedo(){
-    var qs = reviewSchedule(10);
+  function startRedo(kp){
+    var qs = kp
+      ? statsBase().filter(function(q){ return isDueQ(q) && (q.knowledgePoints || []).indexOf(kp) >= 0; })
+      : reviewSchedule(10);
     if (!qs.length) { toast("暂时没有可重做的错题", "err"); return; }
     redoQueue = qs.map(function(q){ return q.id; });
     redoIndex = 0;

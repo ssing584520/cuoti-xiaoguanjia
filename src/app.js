@@ -181,16 +181,8 @@
         });
         return;
       }
-      var planBtn = e.target.closest("[data-review-plan]");
-      if (planBtn) {
-        var pid = planBtn.dataset.reviewPlan;
-        var pq = null;
-        for (var k = 0; k < state.questions.length; k++) if (state.questions[k].id === pid) pq = state.questions[k];
-        if (!pq) return;
-        planBtn.disabled = true;
-        reviewQuestion(pq).then(function(){ renderStatsList(); renderBank(); });
-        return;
-      }
+      var kpBtn = e.target.closest("[data-review-kp]");
+      if (kpBtn) { startRedo(kpBtn.dataset.reviewKp); return; }
     });
 
     $("#statsBody").addEventListener("change", function(e){
@@ -275,7 +267,7 @@
       } else fallbackCopy(txt, done);
     };
 
-    $$("[data-start-redo]").forEach(function(b){ b.onclick = startRedo; });
+    $$("[data-start-redo]").forEach(function(b){ b.onclick = function(){ startRedo(); }; });
     $("#redoBody").addEventListener("click", function(e){
       var g = e.target.closest("[data-grade]");
       if (g) handleRedoGrade(g.dataset.grade);

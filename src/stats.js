@@ -147,6 +147,37 @@
       return (a.nextReviewAt || 0) - (b.nextReviewAt || 0);
     }).slice(0, limit);
   }
+  // 知识点维度的复习日程：把单题的 nextReviewAt 聚合到知识点
+  function kpSchedule(now){
+    now = now || Date.now();
+    var map = {};
+    statsBase().forEach(function(q){
+      (q.knowledgePoints || []).forEach(function(kp){
+        kp = String(kp).trim();
+        if (!kp) return;
+        var e = map[kp];
+        if (!e) e = map[kp] = { kp: kp, total: 0, dueCount: 0, sumMastery: 0, nextAt: Infinity };
+        e.total += 1;
+        e.sumMastery += qMastery(q);
+        var at = q.nextReviewAt || 0;
+        if (at && at < e.nextAt) e.nextAt = at;
+        if (at && at <= now) e.dueCount += 1;
+      });
+    });
+    var arr = Object.keys(map).map(function(k){
+      var e = map[k];
+      e.mastery = clampScore(e.sumMastery / e.total);
+      e.level = masteryLevel(e.mastery);
+      e.weakScore = 100 - e.mastery;
+      if (e.nextAt === Infinity) e.nextAt = 0;
+      return e;
+    });
+    arr.sort(function(a, b){
+      if (b.dueCount !== a.dueCount) return b.dueCount - a.dueCount;
+      return b.weakScore - a.weakScore;
+    });
+    return arr;
+  }
   function statsPanel(title, body){
     return '<div class="panel stat-block"><h3>' + title + "</h3>" + body + "</div>";
   }
@@ -283,20 +314,33 @@
       }).join("") + "</div>";
     html += statsPanel("📅 近 6 周错题新增趋势", sparkInner);
 
-    var sched = reviewSchedule(8);
+    var DAY = 86400000;
     var nowT = Date.now();
-    var schedInner = sched.length ? sched.map(function(q){
-      var at = q.nextReviewAt || 0;
-      var due = at <= nowT;
-      var days = Math.max(1, Math.round((at - nowT) / 86400000));
-      var t = q.text ? (q.text.length > 34 ? q.text.slice(0, 34) + "…" : q.text) : "（无文字）";
-      return '<div class="kp-row" style="cursor:default">' +
-        '<div class="kp-name">' + esc(t) + levelTag(qMastery(q)) + "</div>" +
-        '<div class="kp-metrics">' + (due ? "⏰ 已到期" : "还有 " + days + " 天") + "</div>" +
-        '<button class="mini-btn ok" data-review-plan="' + q.id + '">复习</button>' +
-      "</div>";
-    }).join("") : '<p class="hint" style="margin:0">暂时没有待复习的错题，继续保持！</p>';
-    html += statsPanel("🗓️ 复习计划（按到期时间）", schedInner);
+    var sched = kpSchedule(nowT);
+    var dueKps = sched.filter(function(e){ return e.dueCount > 0; });
+    var todayRows = dueKps.length ? dueKps.map(function(e){
+        return '<div class="kp-row" style="cursor:default">' +
+          '<div class="kp-name">' + esc(e.kp) + levelTag(e.mastery) + "</div>" +
+          '<div class="kp-metrics">' + e.dueCount + " 道待复习 · 共 " + e.total + " 题</div>" +
+          '<button class="mini-btn ok" data-review-kp="' + esc(e.kp) + '">开始复习</button>' +
+        "</div>";
+      }).join("") : '<p class="hint" style="margin:0">今天没有到期的知识点，继续保持！</p>';
+    var upMap = {};
+    sched.forEach(function(e){
+      if (e.dueCount > 0 || !e.nextAt || e.nextAt > nowT + 7 * DAY) return;
+      var k = dayKey(new Date(e.nextAt));
+      (upMap[k] = upMap[k] || []).push(e.kp);
+    });
+    var wd = "日一二三四五六";
+    var upKeys = Object.keys(upMap).sort();
+    var upInner = upKeys.length ? upKeys.map(function(k){
+        var dt = new Date(k + "T12:00:00");
+        return '<div class="sched-line"><span class="sched-day">' + (dt.getMonth() + 1) + "/" + dt.getDate() + " 周" + wd[dt.getDay()] + "</span>" +
+          '<span class="sched-kps">' + upMap[k].map(esc).join("、") + "</span></div>";
+      }).join("") : '<p class="hint" style="margin:0">未来 7 天暂无安排</p>';
+    html += statsPanel("🗓️ 知识点复习日程",
+      '<h4 class="sched-sub">今天要复习</h4>' + todayRows +
+      '<h4 class="sched-sub" style="margin-top:14px">未来 7 天</h4>' + upInner);
 
     var attackQ = statsBase().filter(function(q){ return (q.wrongCount || 1) >= 3; })
       .sort(function(a, b){ return (b.wrongCount || 1) - (a.wrongCount || 1); }).slice(0, 8);
