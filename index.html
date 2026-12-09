@@ -2810,6 +2810,7 @@
     var q = null;
     for (var i = 0; i < state.questions.length; i++) if (state.questions[i].id === id) q = state.questions[i];
     if (!q) return;
+    var oldSig = [q.text, q.answer, q.subject, (q.knowledgePoints || []).join(","), q.hasFigure].join("");
     q.subject = $("#editSubject").value || "其他";
     q.cause = $("#editCause").value || "";
     q.source = $("#editSource").value.trim();
@@ -2819,6 +2820,8 @@
     q.answer = $("#editAnswer").value.trim();
     var figChk = $("#editHasFig");
     if (figChk) q.hasFigure = !!figChk.checked;
+    var newSig = [q.text, q.answer, q.subject, (q.knowledgePoints || []).join(","), q.hasFigure].join("");
+    if (newSig !== oldSig) q.redoSet = null;   // 题目变了，重做的选项需重生成
     dbPut("questions", q).then(function(){
       closeModal("#editModal");
       renderBank();
@@ -3274,10 +3277,18 @@
       '<p class="hint" style="margin:0 0 6px">别在原题上背答案，选一选试试～</p>' +
       '<div id="redoVariants">' + variants + "</div>" +
       '<div class="modal-actions">' +
+        '<button class="mini-btn" id="redoRegen"' + (redoPicked ? " disabled" : "") + ">🔄 重新生成</button>" +
         '<button class="btn" id="redoAnswerSkip">不会，看答案</button>' +
         '<button class="btn btn-green" id="redoNext"' + (redoPicked ? "" : " disabled") + ">" + (last ? "完成本轮 ▶" : "下一题 ▶") + "</button>" +
       "</div>";
     $("#redoAnswerSkip").onclick = function(){ redoRevealed = true; renderRedo(); };
+    $("#redoRegen").onclick = function(){
+      if (redoPicked) return;
+      q.redoSet = null;
+      redoSet = null;
+      dbPut("questions", q);
+      renderRedo();
+    };
     $("#redoNext").onclick = function(){ if (redoPicked) nextRedoCard(); };
     wireVariantChoices($("#redoOriginal"), [orig], onOriginalPick);
     wireVariantChoices($("#redoVariants"), redoSet.variants || []);
@@ -3308,12 +3319,19 @@
     resetRedoCard();
     renderRedo();
   }
-  // 一次调用同时拿到：原题的选项 + 两道同类选择题
+  // 原题固定 → 选项也固定：首次生成后固化到题目上，之后直接复用（不再调用 AI）
   function loadRedoSet(q){
+    if (q.redoSet && q.redoSet.original && q.redoSet.original.options && q.redoSet.original.options.length >= 2){
+      redoSet = q.redoSet;
+      renderRedo();
+      return;
+    }
     var token = redoVarToken;
     generateRedoSet(q).then(function(set){
       if (token !== redoVarToken) return;
       redoSet = set;
+      q.redoSet = set;              // 固化，下次不再生成
+      dbPut("questions", q);
       renderRedo();
     }).catch(function(err){
       if (token !== redoVarToken) return;
