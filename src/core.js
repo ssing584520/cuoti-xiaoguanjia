@@ -159,6 +159,21 @@
     setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 500);
   }
 
+  // 复制到剪贴板兜底（file:// 或非安全上下文下 clipboard API 不可用）
+  function fallbackCopy(text, onDone){
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    var okc = false;
+    try { okc = document.execCommand("copy"); } catch (e){}
+    ta.remove();
+    if (okc && onDone) onDone();
+    else toast("复制失败，请手动选择文本复制", "err");
+  }
+
   function dateStr(){
     var d = new Date();
     function p(n){ return n < 10 ? "0" + n : "" + n; }

@@ -342,6 +342,7 @@
   .redo-ans p{margin:4px 0}
   .redo-grade{margin-top:14px}
   .redo-grade-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .report-text{width:100%;border:3px solid var(--ink);border-radius:14px;padding:12px;font-size:13.5px;line-height:1.7;font-family:inherit;background:#fffef9;resize:vertical}
 </style>
 </head>
 <body>
@@ -497,6 +498,7 @@
       <div id="statsSubjectPills" class="pills"></div>
       <div class="modal-actions" style="justify-content:flex-start;margin-top:12px">
         <button class="btn btn-sm btn-green" data-start-redo>🔁 开始重做（到期错题）</button>
+        <button class="btn btn-sm" id="weeklyReportBtn">📝 生成周报</button>
       </div>
     </div>
     <div id="statsBody"></div>
@@ -615,6 +617,18 @@
     </div>
     <p class="modal-note" style="margin-top:0">先自己重做一遍，再看答案并自评掌握程度。自评结果会决定「下次复习时间」。</p>
     <div id="redoBody"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="reportModal">
+  <div class="modal">
+    <div class="modal-head"><h3>📝 本周学习报告</h3><button class="icon-btn" data-close style="width:36px;height:36px;font-size:15px">✕</button></div>
+    <p class="modal-note" style="margin-top:0">把这份报告复制发给家长或存档吧～ 报告根据最近的错题与复习记录自动生成。</p>
+    <textarea id="reportText" class="report-text" readonly rows="16"></textarea>
+    <div class="modal-actions">
+      <button class="btn" data-close>关闭</button>
+      <button class="btn btn-green" id="reportCopyBtn">📋 复制报告</button>
+    </div>
   </div>
 </div>
 

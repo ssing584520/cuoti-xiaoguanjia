@@ -31,7 +31,7 @@ const prelude = `
   function toast(){}
 `;
 
-const factory = new Function("fnow", prelude + engine + "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, renderStatsList, masteryLevel, clampScore, srsNext, reviewStreak, dayKey };");
+const factory = new Function("fnow", prelude + engine + "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, renderStatsList, masteryLevel, clampScore, srsNext, reviewStreak, dayKey, composeReport };");
 
 // ---- 断言工具 ----
 let passed = 0, failed = 0;
@@ -177,6 +177,25 @@ console.log("统计引擎测试\n");
   const log3 = {}; [0, 1, 3, 4].forEach(function(i){ log3[D(new Date(2026, 11, 9 - i))] = 1; });
   eq(api.reviewStreak(log3, ref), 2, "第 3 天缺口处中断");
   eq(api.reviewStreak({}, ref), 0, "空日志 0 天");
+}
+
+// 12. 家长周报 composeReport
+{
+  const txt = api.composeReport({
+    name: "小明", date: "2026-12-09",
+    total: 8, kpCount: 6, mastery: 62, levelText: "巩固中",
+    weekDays: 4, weekDone: 9,
+    weak: [{ kp: "分数加减", mastery: 30 }, { kp: "通分", mastery: 45 }],
+    subs: [{ subject: "数学", mastery: 55, count: 5 }, { subject: "英语", mastery: 80, count: 3 }],
+    due: 3
+  });
+  ok(/小明/.test(txt), "周报包含孩子姓名");
+  ok(/整体掌握度 62%/.test(txt), "周报含整体掌握度");
+  ok(/1\. 分数加减（掌握度 30%）/.test(txt), "周报列出薄弱知识点");
+  ok(/数学 55% · 5题/.test(txt), "周报列出科目");
+  ok(/还有 3 道错题待复习/.test(txt), "周报含待复习数");
+  const empty = api.composeReport({ name: "宝贝", date: "2026-12-09", total: 0, kpCount: 0, mastery: 0, levelText: "薄弱", weekDays: 0, weekDone: 0, weak: [], subs: [], due: 0 });
+  ok(/暂无薄弱知识点/.test(empty) && /暂无数据/.test(empty), "空数据周报有兜底文案");
 }
 
 console.log("\n通过 " + passed + "，失败 " + failed);

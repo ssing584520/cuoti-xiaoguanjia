@@ -168,6 +168,54 @@
         '<select class="streak-goal-set" id="dailyGoalSet" title="设置每日目标">' + opts + "</select>" +
       "</div>";
   }
+
+  // 家长周报：纯文本，便于复制到微信/存档
+  function composeReport(f){
+    var lines = [];
+    lines.push("【错题小管家 · 本周学习报告】");
+    lines.push("孩子：" + f.name + "    日期：" + f.date);
+    lines.push("");
+    lines.push("📊 概览");
+    lines.push("· 错题共 " + f.total + " 道，覆盖 " + f.kpCount + " 个知识点");
+    lines.push("· 整体掌握度 " + f.mastery + "%（" + f.levelText + "）");
+    lines.push("· 本周复习 " + f.weekDays + " 天，共 " + f.weekDone + " 次");
+    lines.push("");
+    lines.push("🎯 需要加强的知识点");
+    if (f.weak.length) f.weak.forEach(function(k, i){ lines.push("  " + (i + 1) + ". " + k.kp + "（掌握度 " + k.mastery + "%）"); });
+    else lines.push("  暂无薄弱知识点，表现很棒！");
+    lines.push("");
+    lines.push("📚 各科目掌握度");
+    if (f.subs.length) f.subs.forEach(function(s){ lines.push("· " + s.subject + " " + s.mastery + "% · " + s.count + "题"); });
+    else lines.push("· 暂无数据");
+    lines.push("");
+    lines.push("🗓️ 还有 " + f.due + " 道错题待复习。");
+    lines.push("");
+    lines.push("每天进步一点点，加油！💪");
+    return lines.join("\n");
+  }
+  function weeklyReportText(){
+    var log = loadReviewLog();
+    var now = new Date();
+    var weekDone = 0, weekDays = 0;
+    for (var i = 0; i < 7; i++){
+      var d = new Date(now);
+      d.setDate(d.getDate() - i);
+      var c = log[dayKey(d)] || 0;
+      if (c > 0) { weekDays++; weekDone += c; }
+    }
+    var ov = overview();
+    var p = currentProfile();
+    return composeReport({
+      name: p ? p.name : "孩子",
+      date: dayKey(now),
+      total: ov.total, kpCount: ov.kpCount, mastery: ov.mastery,
+      levelText: LEVEL_LABEL[masteryLevel(ov.mastery)],
+      weekDays: weekDays, weekDone: weekDone,
+      weak: kpAgg().filter(function(e){ return e.level !== "good"; }).slice(0, 5),
+      subs: subjectAgg(),
+      due: ov.due
+    });
+  }
   function renderStats(){
     renderSubjectPills($("#statsSubjectPills"), statsFilter, renderStatsList);
     renderStatsList();

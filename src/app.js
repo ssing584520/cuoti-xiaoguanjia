@@ -263,6 +263,18 @@
     $("#saveEditBtn").onclick = saveEdit;
     $("#followupSendBtn").onclick = sendFollowup;
 
+    $("#weeklyReportBtn").onclick = function(){
+      $("#reportText").value = weeklyReportText();
+      openModal("#reportModal");
+    };
+    $("#reportCopyBtn").onclick = function(){
+      var txt = $("#reportText").value;
+      function done(){ toast("报告已复制", "ok"); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done, function(){ fallbackCopy(txt, done); });
+      } else fallbackCopy(txt, done);
+    };
+
     $$("[data-start-redo]").forEach(function(b){ b.onclick = startRedo; });
     $("#redoBody").addEventListener("click", function(e){
       var g = e.target.closest("[data-grade]");

@@ -343,6 +343,7 @@
   .redo-ans p{margin:4px 0}
   .redo-grade{margin-top:14px}
   .redo-grade-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .report-text{width:100%;border:3px solid var(--ink);border-radius:14px;padding:12px;font-size:13.5px;line-height:1.7;font-family:inherit;background:#fffef9;resize:vertical}
 </style>
 </head>
 <body>
@@ -498,6 +499,7 @@
       <div id="statsSubjectPills" class="pills"></div>
       <div class="modal-actions" style="justify-content:flex-start;margin-top:12px">
         <button class="btn btn-sm btn-green" data-start-redo>🔁 开始重做（到期错题）</button>
+        <button class="btn btn-sm" id="weeklyReportBtn">📝 生成周报</button>
       </div>
     </div>
     <div id="statsBody"></div>
@@ -616,6 +618,18 @@
     </div>
     <p class="modal-note" style="margin-top:0">先自己重做一遍，再看答案并自评掌握程度。自评结果会决定「下次复习时间」。</p>
     <div id="redoBody"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="reportModal">
+  <div class="modal">
+    <div class="modal-head"><h3>📝 本周学习报告</h3><button class="icon-btn" data-close style="width:36px;height:36px;font-size:15px">✕</button></div>
+    <p class="modal-note" style="margin-top:0">把这份报告复制发给家长或存档吧～ 报告根据最近的错题与复习记录自动生成。</p>
+    <textarea id="reportText" class="report-text" readonly rows="16"></textarea>
+    <div class="modal-actions">
+      <button class="btn" data-close>关闭</button>
+      <button class="btn btn-green" id="reportCopyBtn">📋 复制报告</button>
+    </div>
   </div>
 </div>
 
@@ -784,6 +798,21 @@
     document.body.appendChild(a);
     a.click();
     setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 500);
+  }
+
+  // 复制到剪贴板兜底（file:// 或非安全上下文下 clipboard API 不可用）
+  function fallbackCopy(text, onDone){
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    var okc = false;
+    try { okc = document.execCommand("copy"); } catch (e){}
+    ta.remove();
+    if (okc && onDone) onDone();
+    else toast("复制失败，请手动选择文本复制", "err");
   }
 
   function dateStr(){
@@ -1971,6 +2000,54 @@
         '<select class="streak-goal-set" id="dailyGoalSet" title="设置每日目标">' + opts + "</select>" +
       "</div>";
   }
+
+  // 家长周报：纯文本，便于复制到微信/存档
+  function composeReport(f){
+    var lines = [];
+    lines.push("【错题小管家 · 本周学习报告】");
+    lines.push("孩子：" + f.name + "    日期：" + f.date);
+    lines.push("");
+    lines.push("📊 概览");
+    lines.push("· 错题共 " + f.total + " 道，覆盖 " + f.kpCount + " 个知识点");
+    lines.push("· 整体掌握度 " + f.mastery + "%（" + f.levelText + "）");
+    lines.push("· 本周复习 " + f.weekDays + " 天，共 " + f.weekDone + " 次");
+    lines.push("");
+    lines.push("🎯 需要加强的知识点");
+    if (f.weak.length) f.weak.forEach(function(k, i){ lines.push("  " + (i + 1) + ". " + k.kp + "（掌握度 " + k.mastery + "%）"); });
+    else lines.push("  暂无薄弱知识点，表现很棒！");
+    lines.push("");
+    lines.push("📚 各科目掌握度");
+    if (f.subs.length) f.subs.forEach(function(s){ lines.push("· " + s.subject + " " + s.mastery + "% · " + s.count + "题"); });
+    else lines.push("· 暂无数据");
+    lines.push("");
+    lines.push("🗓️ 还有 " + f.due + " 道错题待复习。");
+    lines.push("");
+    lines.push("每天进步一点点，加油！💪");
+    return lines.join("\n");
+  }
+  function weeklyReportText(){
+    var log = loadReviewLog();
+    var now = new Date();
+    var weekDone = 0, weekDays = 0;
+    for (var i = 0; i < 7; i++){
+      var d = new Date(now);
+      d.setDate(d.getDate() - i);
+      var c = log[dayKey(d)] || 0;
+      if (c > 0) { weekDays++; weekDone += c; }
+    }
+    var ov = overview();
+    var p = currentProfile();
+    return composeReport({
+      name: p ? p.name : "孩子",
+      date: dayKey(now),
+      total: ov.total, kpCount: ov.kpCount, mastery: ov.mastery,
+      levelText: LEVEL_LABEL[masteryLevel(ov.mastery)],
+      weekDays: weekDays, weekDone: weekDone,
+      weak: kpAgg().filter(function(e){ return e.level !== "good"; }).slice(0, 5),
+      subs: subjectAgg(),
+      due: ov.due
+    });
+  }
   function renderStats(){
     renderSubjectPills($("#statsSubjectPills"), statsFilter, renderStatsList);
     renderStatsList();
@@ -2929,6 +3006,18 @@
 
     $("#saveEditBtn").onclick = saveEdit;
     $("#followupSendBtn").onclick = sendFollowup;
+
+    $("#weeklyReportBtn").onclick = function(){
+      $("#reportText").value = weeklyReportText();
+      openModal("#reportModal");
+    };
+    $("#reportCopyBtn").onclick = function(){
+      var txt = $("#reportText").value;
+      function done(){ toast("报告已复制", "ok"); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(done, function(){ fallbackCopy(txt, done); });
+      } else fallbackCopy(txt, done);
+    };
 
     $$("[data-start-redo]").forEach(function(b){ b.onclick = startRedo; });
     $("#redoBody").addEventListener("click", function(e){
