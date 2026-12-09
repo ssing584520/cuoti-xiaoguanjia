@@ -197,7 +197,7 @@
   function statsPanel(title, body, full){
     return '<div class="panel stat-block' + (full ? " span-all" : "") + '"><h3>' + title + "</h3>" + body + "</div>";
   }
-  function renderStreakBanner(){
+  function renderTodayInner(){
     var log = loadReviewLog();
     var done = log[dayKey(new Date())] || 0;
     var goal = getDailyGoal();
@@ -271,13 +271,31 @@
     });
   }
   function renderStats(){
-    renderSubjectPills($("#statsSubjectPills"), statsFilter, renderStatsList);
     renderStatsList();
   }
   function renderStatsList(){
     var el = $("#statsBody");
-    if (!state.currentProfileId) { el.innerHTML = emptyState("先添加孩子档案，才能看到学情分析哦～"); return; }
-    if (!state.questions.length || !statsBase().length) { el.innerHTML = emptyState("还没有错题，去录入几道再来看看吧～"); return; }
+    var header =
+      '<div class="panel stat-block">' +
+        "<h3>📊 学情分析</h3>" +
+        '<div id="statsSubjectPills" class="pills"></div>' +
+        '<div class="modal-actions" style="justify-content:flex-start;margin-top:12px">' +
+          '<button class="btn btn-sm btn-green" data-start-redo>🔁 开始重做（到期错题）</button>' +
+          '<button class="btn btn-sm" id="weeklyReportBtn">📝 生成周报</button>' +
+        "</div>" +
+      "</div>";
+    function fillPills(){ renderSubjectPills($("#statsSubjectPills"), statsFilter, renderStatsList); }
+
+    if (!state.currentProfileId){
+      el.innerHTML = header + emptyState("先添加孩子档案，才能看到学情分析哦～");
+      fillPills();
+      return;
+    }
+    if (!state.questions.length || !statsBase().length){
+      el.innerHTML = header + emptyState("还没有错题，去录入几道再来看看吧～");
+      fillPills();
+      return;
+    }
     var ov = overview();
     var kps = kpAgg();
 
@@ -291,7 +309,6 @@
         '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px;margin-bottom:6px"><span>整体掌握度</span><span>' + ov.mastery + '%</span></div>' +
         '<div class="bar"><i style="width:' + ov.mastery + '%;background:' + masteryColor(ov.mastery) + '"></i></div>' +
       "</div>";
-    var html = renderStreakBanner() + '<div class="stats-grid">' + statsPanel("📈 学情总览", cards, true);
 
     var weakRows = kps.filter(function(e){ return e.level !== "good"; }).slice(0, 12);
     var rankInner = weakRows.length ? weakRows.map(function(e){
@@ -301,7 +318,6 @@
           '<div class="kp-metrics">错' + e.count + "题 · 错" + e.wrong + "次</div>" +
         "</div>";
       }).join("") : '<p class="hint" style="margin:0">太棒了，暂时没有薄弱知识点！</p>';
-    html += statsPanel("🎯 薄弱知识点排行（点一下去复习）", rankInner);
 
     var subInner = subjectAgg().map(function(e){
       return '<div style="margin-bottom:10px">' +
@@ -310,8 +326,8 @@
           "<span>" + e.mastery + "% · " + e.count + "题</span></div>" +
         '<div class="bar"><i style="width:' + e.mastery + '%;background:' + subjectColor(e.subject) + '"></i></div></div>';
     }).join("");
-    html += statsPanel("📚 各科目掌握度", subInner);
 
+    var causeInner = "";
     var causes = causeAgg();
     if (causes.length) {
       var tot2 = causes.reduce(function(s, e){ return s + e.count; }, 0) || 1;
@@ -328,7 +344,7 @@
       }).join("");
       var insight = top ? '<p class="hint" style="margin:10px 0 0">💡 最常见错因：<b>' + esc(top.label) + "</b>（" + top.count + " 道）。" + esc(top.info.advice || "") + "</p>" : "";
       var backfill = unclassified ? '<button class="mini-btn" id="backfillCauseBtn" style="margin-top:10px">🤖 归类未标注的 ' + unclassified + " 道题</button>" : "";
-      html += statsPanel("🔎 错因分布", causeBars + insight + backfill);
+      causeInner = causeBars + insight + backfill;
     }
 
     var good = 0, mid = 0, weak = 0;
@@ -344,7 +360,6 @@
         '<span><span class="dot" style="background:var(--yellow)"></span>巩固中 ' + mid + "</span>" +
         '<span><span class="dot" style="background:var(--pink)"></span>薄弱 ' + weak + "</span>" +
       "</div>";
-    html += statsPanel("🔁 复习掌握分布（共 " + kps.length + " 个知识点）", distInner);
 
     var wk = weeklyInflow(6);
     var maxC = Math.max(1, Math.max.apply(null, wk.map(function(b){ return b.count; })));
@@ -354,7 +369,6 @@
           '<span class="spark-bar" style="height:' + h + 'px"></span>' +
           '<span class="spark-x">' + b.label + "</span></div>";
       }).join("") + "</div>";
-    html += statsPanel("📅 近 6 周错题新增趋势", sparkInner, true);
 
     var DAY = 86400000;
     var nowT = Date.now();
@@ -380,9 +394,6 @@
         return '<div class="sched-line"><span class="sched-day">' + (dt.getMonth() + 1) + "/" + dt.getDate() + " 周" + wd[dt.getDay()] + "</span>" +
           '<span class="sched-kps">' + upMap[k].map(esc).join("、") + "</span></div>";
       }).join("") : '<p class="hint" style="margin:0">未来 7 天暂无安排</p>';
-    html += statsPanel("🗓️ 知识点复习日程",
-      '<h4 class="sched-sub">今天要复习</h4>' + todayRows +
-      '<h4 class="sched-sub" style="margin-top:14px">未来 7 天</h4>' + upInner);
 
     var attackQ = statsBase().filter(function(q){ return (q.wrongCount || 1) >= 3; })
       .sort(function(a, b){ return (b.wrongCount || 1) - (a.wrongCount || 1); }).slice(0, 8);
@@ -395,8 +406,23 @@
             '<button class="mini-btn" data-gen-variants="' + q.id + '">生成同类题</button>' +
           "</div></div>";
       }).join("") : '<p class="hint" style="margin:0">暂时没有反复出错的题，很不错！</p>';
-    html += statsPanel("🔥 重点攻克（反复出错的题）", attackInner);
 
-    html += "</div>";
-    el.innerHTML = html;
+    var row1 = '<div class="stats-row">' + header +
+        statsPanel("🔥 今日复习", renderTodayInner()) +
+        statsPanel("💪 重点攻克（反复出错的题）", attackInner) +
+      "</div>";
+    var overviewPanel = statsPanel("📈 学情总览", cards);
+    var row2 = '<div class="stats-row">' +
+        statsPanel("🔁 复习掌握分布（共 " + kps.length + " 个知识点）", distInner) +
+        statsPanel("📚 各科目掌握度", subInner) +
+        statsPanel("🔎 错因分布", causeInner) +
+      "</div>";
+    var trendPanel = statsPanel("📅 近 6 周错题新增趋势", sparkInner);
+    var rankPanel = statsPanel("🎯 薄弱知识点排行（点一下去复习）", rankInner);
+    var schedPanel = statsPanel("🗓️ 知识点复习日程",
+      '<h4 class="sched-sub">今天要复习</h4>' + todayRows +
+      '<h4 class="sched-sub" style="margin-top:14px">未来 7 天</h4>' + upInner);
+
+    el.innerHTML = row1 + overviewPanel + row2 + trendPanel + rankPanel + schedPanel;
+    fillPills();
   }

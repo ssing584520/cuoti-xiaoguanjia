@@ -150,6 +150,10 @@
     });
 
     $("#statsBody").addEventListener("click", function(e){
+      var redoBtn = e.target.closest("[data-start-redo]");
+      if (redoBtn) { startRedo(); return; }
+      var repBtn = e.target.closest("#weeklyReportBtn");
+      if (repBtn) { $("#reportText").value = weeklyReportText(); openModal("#reportModal"); return; }
       var bfBtn = e.target.closest("#backfillCauseBtn");
       if (bfBtn) {
         var oldTxt = bfBtn.textContent;
@@ -272,10 +276,6 @@
     $("#saveEditBtn").onclick = saveEdit;
     $("#followupSendBtn").onclick = sendFollowup;
 
-    $("#weeklyReportBtn").onclick = function(){
-      $("#reportText").value = weeklyReportText();
-      openModal("#reportModal");
-    };
     $("#reportCopyBtn").onclick = function(){
       var txt = $("#reportText").value;
       function done(){ toast("报告已复制", "ok"); }
