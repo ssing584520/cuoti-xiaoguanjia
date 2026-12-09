@@ -194,8 +194,8 @@
     });
     return arr;
   }
-  function statsPanel(title, body){
-    return '<div class="panel stat-block"><h3>' + title + "</h3>" + body + "</div>";
+  function statsPanel(title, body, full){
+    return '<div class="panel stat-block' + (full ? " span-all" : "") + '"><h3>' + title + "</h3>" + body + "</div>";
   }
   function renderStreakBanner(){
     var log = loadReviewLog();
@@ -291,7 +291,7 @@
         '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px;margin-bottom:6px"><span>整体掌握度</span><span>' + ov.mastery + '%</span></div>' +
         '<div class="bar"><i style="width:' + ov.mastery + '%;background:' + masteryColor(ov.mastery) + '"></i></div>' +
       "</div>";
-    var html = renderStreakBanner() + statsPanel("📈 学情总览", cards);
+    var html = renderStreakBanner() + '<div class="stats-grid">' + statsPanel("📈 学情总览", cards, true);
 
     var weakRows = kps.filter(function(e){ return e.level !== "good"; }).slice(0, 12);
     var rankInner = weakRows.length ? weakRows.map(function(e){
@@ -354,7 +354,7 @@
           '<span class="spark-bar" style="height:' + h + 'px"></span>' +
           '<span class="spark-x">' + b.label + "</span></div>";
       }).join("") + "</div>";
-    html += statsPanel("📅 近 6 周错题新增趋势", sparkInner);
+    html += statsPanel("📅 近 6 周错题新增趋势", sparkInner, true);
 
     var DAY = 86400000;
     var nowT = Date.now();
@@ -397,5 +397,6 @@
       }).join("") : '<p class="hint" style="margin:0">暂时没有反复出错的题，很不错！</p>';
     html += statsPanel("🔥 重点攻克（反复出错的题）", attackInner);
 
+    html += "</div>";
     el.innerHTML = html;
   }

@@ -280,6 +280,9 @@
   .bar > i{display:block;height:100%;border-radius:999px;transition:width .4s}
   .stat-block{margin-top:16px}
   .stat-block > h3{margin:0 0 10px;font-size:16px}
+  .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px;align-items:start}
+  .stats-grid .stat-block{margin-top:0}
+  .stats-grid .span-all{grid-column:1 / -1}
   .sched-sub{margin:0 0 6px;font-size:13.5px;color:#6b7280}
   .sched-line{display:flex;gap:10px;padding:6px 2px;border-bottom:1px dashed #e3e6ee;font-size:13.5px}
   .sched-line:last-child{border-bottom:none}
@@ -604,6 +607,7 @@
     </div>
     <label class="field" style="margin-top:10px"><span>来源</span><input id="editSource" list="sourceOptions" placeholder="如：期中试卷"></label>
     <label class="field" style="margin-top:10px"><span>题目文字</span><textarea id="editText" rows="3"></textarea></label>
+    <label class="check" style="margin-top:10px"><input type="checkbox" id="editHasFig"> 含图示（重做时显示图片）</label>
     <label class="field" style="margin-top:10px"><span>错因分析</span><textarea id="editReason" rows="2"></textarea></label>
     <label class="field" style="margin-top:10px"><span>知识点（用逗号分隔）</span><input id="editKP" placeholder="如：分数加减，通分"></label>
     <label class="field" style="margin-top:10px"><span>参考答案 / 解析</span><textarea id="editAnswer" rows="2"></textarea></label>
@@ -789,6 +793,13 @@
   function isDueQ(q){
     ensureReviewFields(q);
     return !!(q.nextReviewAt && q.nextReviewAt <= Date.now());
+  }
+  // 重做时该显示哪张图：图形题显示图示（或整题），无文字的题显示整题，其余不显示图片
+  function redoImageUrl(q){
+    if (!q) return "";
+    if (q.hasFigure) return q.figDataUrl || q.cropDataUrl || "";
+    if (!q.text) return q.cropDataUrl || "";
+    return "";
   }
   function applyReview(q, grade){
     ensureReviewFields(q);
@@ -1851,6 +1862,8 @@
               '<label class="field"><span>来源</span><input data-f="source" list="sourceOptions" value="' + esc(r.source) + '" placeholder="如：期中试卷"></label>' +
             "</div>" +
             '<label class="field"><span>题目文字</span><textarea data-f="text" rows="3">' + esc(r.text) + "</textarea></label>" +
+            '<label class="check" style="margin:2px 0"><input type="checkbox" data-f="hasFigure"' + (r._figCrop ? " checked" : "") + '> 含图示（重做时显示图片）</label>' +
+            '<input type="hidden" data-f="figDataUrl" value="' + esc(r._figCrop || "") + '">' +
             '<label class="field"><span>错因分析</span><textarea data-f="errorReason" rows="2">' + esc(r.errorReason) + "</textarea></label>" +
             '<label class="field"><span>错因类别（AI 判断，可修改）</span><select data-f="cause">' + causeOptionsHTML(r.cause || "") + "</select></label>" +
             '<label class="field"><span>知识点（用逗号分隔）</span><input data-f="knowledgePoints" value="' + esc((r.knowledgePoints || []).join("，")) + '"></label>' +
@@ -1939,6 +1952,7 @@
     var items = [];
     cards.forEach(function(card){
       function g(k){ var el = card.querySelector('[data-f="' + k + '"]'); return el ? el.value : ""; }
+      function gc(k){ var el = card.querySelector('[data-f="' + k + '"]'); return el ? !!el.checked : false; }
       var img = card.querySelector(".result-thumb img");
       items.push({
         id: genId(),
@@ -1952,11 +1966,16 @@
         knowledgePoints: normalizeKP(g("knowledgePoints")),
         answer: g("answer").trim(),
         cropDataUrl: img ? img.src : "",
+        hasFigure: gc("hasFigure"),
+        figDataUrl: g("figDataUrl"),
         wrongCount: 1
       });
     });
     Promise.all(items.map(function(q){
-      return squashDataUrl(q.cropDataUrl).then(function(s){ q.cropDataUrl = s; return dbPut("questions", q); });
+      return Promise.all([
+        squashDataUrl(q.cropDataUrl).then(function(s){ q.cropDataUrl = s; }),
+        squashDataUrl(q.figDataUrl).then(function(s){ q.figDataUrl = s; })
+      ]).then(function(){ return dbPut("questions", q); });
     })).then(function(){
       toast("已保存 " + items.length + " 道错题", "ok");
       celebrate();
@@ -2172,8 +2191,8 @@
     });
     return arr;
   }
-  function statsPanel(title, body){
-    return '<div class="panel stat-block"><h3>' + title + "</h3>" + body + "</div>";
+  function statsPanel(title, body, full){
+    return '<div class="panel stat-block' + (full ? " span-all" : "") + '"><h3>' + title + "</h3>" + body + "</div>";
   }
   function renderStreakBanner(){
     var log = loadReviewLog();
@@ -2269,7 +2288,7 @@
         '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px;margin-bottom:6px"><span>整体掌握度</span><span>' + ov.mastery + '%</span></div>' +
         '<div class="bar"><i style="width:' + ov.mastery + '%;background:' + masteryColor(ov.mastery) + '"></i></div>' +
       "</div>";
-    var html = renderStreakBanner() + statsPanel("📈 学情总览", cards);
+    var html = renderStreakBanner() + '<div class="stats-grid">' + statsPanel("📈 学情总览", cards, true);
 
     var weakRows = kps.filter(function(e){ return e.level !== "good"; }).slice(0, 12);
     var rankInner = weakRows.length ? weakRows.map(function(e){
@@ -2332,7 +2351,7 @@
           '<span class="spark-bar" style="height:' + h + 'px"></span>' +
           '<span class="spark-x">' + b.label + "</span></div>";
       }).join("") + "</div>";
-    html += statsPanel("📅 近 6 周错题新增趋势", sparkInner);
+    html += statsPanel("📅 近 6 周错题新增趋势", sparkInner, true);
 
     var DAY = 86400000;
     var nowT = Date.now();
@@ -2375,6 +2394,7 @@
       }).join("") : '<p class="hint" style="margin:0">暂时没有反复出错的题，很不错！</p>';
     html += statsPanel("🔥 重点攻克（反复出错的题）", attackInner);
 
+    html += "</div>";
     el.innerHTML = html;
   }
 
@@ -2618,7 +2638,9 @@
     $("#editReason").value = q.errorReason || "";
     $("#editKP").value = (q.knowledgePoints || []).join("，");
     $("#editAnswer").value = q.answer || "";
-    $("#editThumb").innerHTML = q.cropDataUrl ? '<img src="' + q.cropDataUrl + '" alt="">' : "";
+    var figChk = $("#editHasFig");
+    if (figChk) figChk.checked = !!q.hasFigure;
+    $("#editThumb").innerHTML = (q.figDataUrl || q.cropDataUrl) ? '<img src="' + (q.figDataUrl || q.cropDataUrl) + '" alt="">' : "";
     openModal("#editModal");
   }
   function saveEdit(){
@@ -2633,6 +2655,8 @@
     q.errorReason = $("#editReason").value.trim();
     q.knowledgePoints = normalizeKP($("#editKP").value);
     q.answer = $("#editAnswer").value.trim();
+    var figChk = $("#editHasFig");
+    if (figChk) q.hasFigure = !!figChk.checked;
     dbPut("questions", q).then(function(){
       closeModal("#editModal");
       renderBank();
@@ -2884,7 +2908,7 @@
         state.currentProfileId = state.profiles[0] ? state.profiles[0].id : null;
         localStorage.setItem(CURRENT_KEY, state.currentProfileId || "");
         state.paperSelected = {};
-        bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部" };
+        bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部", cause: "全部" };
         paperFilter = { subject: "全部", source: "全部", kp: "全部" };
       }
       renderChip();
@@ -2968,7 +2992,8 @@
     if (!q) { redoIndex++; return renderRedo(); }
     $("#redoHead").textContent = (redoIndex + 1) + " / " + redoQueue.length;
     var html = '<div class="redo-q">';
-    if (q.cropDataUrl) html += '<img src="' + q.cropDataUrl + '" alt="">';
+    var imgUrl = redoImageUrl(q);
+    if (imgUrl) html += '<img src="' + imgUrl + '" alt="">';
     html += '<div class="redo-text">' + esc(q.text || "（这道题没有文字）") + "</div></div>";
     if (!redoRevealed) {
       html += '<div class="modal-actions"><button class="btn btn-green" id="redoShow">👀 显示答案</button></div>';

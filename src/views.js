@@ -238,7 +238,9 @@
     $("#editReason").value = q.errorReason || "";
     $("#editKP").value = (q.knowledgePoints || []).join("，");
     $("#editAnswer").value = q.answer || "";
-    $("#editThumb").innerHTML = q.cropDataUrl ? '<img src="' + q.cropDataUrl + '" alt="">' : "";
+    var figChk = $("#editHasFig");
+    if (figChk) figChk.checked = !!q.hasFigure;
+    $("#editThumb").innerHTML = (q.figDataUrl || q.cropDataUrl) ? '<img src="' + (q.figDataUrl || q.cropDataUrl) + '" alt="">' : "";
     openModal("#editModal");
   }
   function saveEdit(){
@@ -253,6 +255,8 @@
     q.errorReason = $("#editReason").value.trim();
     q.knowledgePoints = normalizeKP($("#editKP").value);
     q.answer = $("#editAnswer").value.trim();
+    var figChk = $("#editHasFig");
+    if (figChk) q.hasFigure = !!figChk.checked;
     dbPut("questions", q).then(function(){
       closeModal("#editModal");
       renderBank();
@@ -504,7 +508,7 @@
         state.currentProfileId = state.profiles[0] ? state.profiles[0].id : null;
         localStorage.setItem(CURRENT_KEY, state.currentProfileId || "");
         state.paperSelected = {};
-        bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部" };
+        bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部", cause: "全部" };
         paperFilter = { subject: "全部", source: "全部", kp: "全部" };
       }
       renderChip();
@@ -588,7 +592,8 @@
     if (!q) { redoIndex++; return renderRedo(); }
     $("#redoHead").textContent = (redoIndex + 1) + " / " + redoQueue.length;
     var html = '<div class="redo-q">';
-    if (q.cropDataUrl) html += '<img src="' + q.cropDataUrl + '" alt="">';
+    var imgUrl = redoImageUrl(q);
+    if (imgUrl) html += '<img src="' + imgUrl + '" alt="">';
     html += '<div class="redo-text">' + esc(q.text || "（这道题没有文字）") + "</div></div>";
     if (!redoRevealed) {
       html += '<div class="modal-actions"><button class="btn btn-green" id="redoShow">👀 显示答案</button></div>';

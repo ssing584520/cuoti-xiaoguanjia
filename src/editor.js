@@ -210,6 +210,8 @@
               '<label class="field"><span>来源</span><input data-f="source" list="sourceOptions" value="' + esc(r.source) + '" placeholder="如：期中试卷"></label>' +
             "</div>" +
             '<label class="field"><span>题目文字</span><textarea data-f="text" rows="3">' + esc(r.text) + "</textarea></label>" +
+            '<label class="check" style="margin:2px 0"><input type="checkbox" data-f="hasFigure"' + (r._figCrop ? " checked" : "") + '> 含图示（重做时显示图片）</label>' +
+            '<input type="hidden" data-f="figDataUrl" value="' + esc(r._figCrop || "") + '">' +
             '<label class="field"><span>错因分析</span><textarea data-f="errorReason" rows="2">' + esc(r.errorReason) + "</textarea></label>" +
             '<label class="field"><span>错因类别（AI 判断，可修改）</span><select data-f="cause">' + causeOptionsHTML(r.cause || "") + "</select></label>" +
             '<label class="field"><span>知识点（用逗号分隔）</span><input data-f="knowledgePoints" value="' + esc((r.knowledgePoints || []).join("，")) + '"></label>' +
@@ -298,6 +300,7 @@
     var items = [];
     cards.forEach(function(card){
       function g(k){ var el = card.querySelector('[data-f="' + k + '"]'); return el ? el.value : ""; }
+      function gc(k){ var el = card.querySelector('[data-f="' + k + '"]'); return el ? !!el.checked : false; }
       var img = card.querySelector(".result-thumb img");
       items.push({
         id: genId(),
@@ -311,11 +314,16 @@
         knowledgePoints: normalizeKP(g("knowledgePoints")),
         answer: g("answer").trim(),
         cropDataUrl: img ? img.src : "",
+        hasFigure: gc("hasFigure"),
+        figDataUrl: g("figDataUrl"),
         wrongCount: 1
       });
     });
     Promise.all(items.map(function(q){
-      return squashDataUrl(q.cropDataUrl).then(function(s){ q.cropDataUrl = s; return dbPut("questions", q); });
+      return Promise.all([
+        squashDataUrl(q.cropDataUrl).then(function(s){ q.cropDataUrl = s; }),
+        squashDataUrl(q.figDataUrl).then(function(s){ q.figDataUrl = s; })
+      ]).then(function(){ return dbPut("questions", q); });
     })).then(function(){
       toast("已保存 " + items.length + " 道错题", "ok");
       celebrate();

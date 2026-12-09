@@ -21,7 +21,7 @@ global.localStorage = {
 const api = new Function(
   "function dayKey(d){ d=d||new Date(); function p(n){return n<10?'0'+n:''+n;} return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }" +
   engine +
-  "\n return { esc, normalizeKP, normalizeSubject, uniqueSubjects, uniqueSources, uniqueKnowledgePoints, backupReminderInfo, meterAICall, loadAIUsage, dayKey, normalizeCause, causeLabel, causeInfo, ERROR_CAUSES, state, BACKUP_KEY };"
+  "\n return { esc, normalizeKP, normalizeSubject, uniqueSubjects, uniqueSources, uniqueKnowledgePoints, backupReminderInfo, meterAICall, loadAIUsage, dayKey, normalizeCause, causeLabel, causeInfo, redoImageUrl, ERROR_CAUSES, state, BACKUP_KEY };"
 )();
 
 let passed = 0, failed = 0;
@@ -99,6 +99,14 @@ eq(api.normalizeCause(""), "", "空串 → 空");
 eq(api.causeLabel("memory"), "记忆遗忘", "causeLabel 映射");
 eq(api.causeLabel(""), "未归类", "空 key → 未归类");
 ok(api.causeInfo("careless") && api.causeInfo("careless").color, "causeInfo 带颜色");
+
+// redoImageUrl：重做时该显示哪张图
+eq(api.redoImageUrl({ hasFigure: true, figDataUrl: "FIG", cropDataUrl: "CROP", text: "题" }), "FIG", "图形题优先显示图示");
+eq(api.redoImageUrl({ hasFigure: true, cropDataUrl: "CROP", text: "题" }), "CROP", "图形题无图示则回退整题图");
+eq(api.redoImageUrl({ hasFigure: false, cropDataUrl: "CROP", text: "题" }), "", "非图形题且有文字 → 不显示图片");
+eq(api.redoImageUrl({ cropDataUrl: "CROP", text: "" }), "CROP", "无文字 → 显示整题图");
+eq(api.redoImageUrl({ text: "只有文字" }), "", "无图可显示 → 空");
+eq(api.redoImageUrl(null), "", "null → 空");
 
 console.log("\n通过 " + passed + "，失败 " + failed);
 process.exit(failed ? 1 : 0);

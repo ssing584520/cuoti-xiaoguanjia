@@ -279,6 +279,9 @@
   .bar > i{display:block;height:100%;border-radius:999px;transition:width .4s}
   .stat-block{margin-top:16px}
   .stat-block > h3{margin:0 0 10px;font-size:16px}
+  .stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px;align-items:start}
+  .stats-grid .stat-block{margin-top:0}
+  .stats-grid .span-all{grid-column:1 / -1}
   .sched-sub{margin:0 0 6px;font-size:13.5px;color:#6b7280}
   .sched-line{display:flex;gap:10px;padding:6px 2px;border-bottom:1px dashed #e3e6ee;font-size:13.5px}
   .sched-line:last-child{border-bottom:none}
@@ -603,6 +606,7 @@
     </div>
     <label class="field" style="margin-top:10px"><span>来源</span><input id="editSource" list="sourceOptions" placeholder="如：期中试卷"></label>
     <label class="field" style="margin-top:10px"><span>题目文字</span><textarea id="editText" rows="3"></textarea></label>
+    <label class="check" style="margin-top:10px"><input type="checkbox" id="editHasFig"> 含图示（重做时显示图片）</label>
     <label class="field" style="margin-top:10px"><span>错因分析</span><textarea id="editReason" rows="2"></textarea></label>
     <label class="field" style="margin-top:10px"><span>知识点（用逗号分隔）</span><input id="editKP" placeholder="如：分数加减，通分"></label>
     <label class="field" style="margin-top:10px"><span>参考答案 / 解析</span><textarea id="editAnswer" rows="2"></textarea></label>

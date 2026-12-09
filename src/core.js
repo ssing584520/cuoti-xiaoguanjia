@@ -131,6 +131,13 @@
     ensureReviewFields(q);
     return !!(q.nextReviewAt && q.nextReviewAt <= Date.now());
   }
+  // 重做时该显示哪张图：图形题显示图示（或整题），无文字的题显示整题，其余不显示图片
+  function redoImageUrl(q){
+    if (!q) return "";
+    if (q.hasFigure) return q.figDataUrl || q.cropDataUrl || "";
+    if (!q.text) return q.cropDataUrl || "";
+    return "";
+  }
   function applyReview(q, grade){
     ensureReviewFields(q);
     var st = srsNext({ ease: q.ease, interval: q.interval, reps: q.reps }, grade || "good");
