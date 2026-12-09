@@ -118,6 +118,7 @@
   }
   function reviewQuestion(q, grade){
     applyReview(q, grade || "good");
+    logReviewDay(1);
     var days = q.interval;
     return dbPut("questions", q).then(function(){
       renderBank();
@@ -162,4 +163,29 @@
     var d = new Date();
     function p(n){ return n < 10 ? "0" + n : "" + n; }
     return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes());
+  }
+
+  // 每日复习打卡：log = { "YYYY-MM-DD": 当日复习次数 }，仅保留最近 180 天
+  var REVIEW_LOG_KEY = "cuoti_review_log";
+  var DAILY_GOAL_KEY = "cuoti_daily_goal";
+  function loadReviewLog(){
+    try { return JSON.parse(localStorage.getItem(REVIEW_LOG_KEY) || "{}") || {}; }
+    catch (e){ return {}; }
+  }
+  function logReviewDay(n){
+    var log = loadReviewLog();
+    var t = dayKey(new Date());
+    log[t] = (log[t] || 0) + (n || 1);
+    var keys = Object.keys(log).sort();
+    while (keys.length > 180){ delete log[keys.shift()]; }
+    try { localStorage.setItem(REVIEW_LOG_KEY, JSON.stringify(log)); } catch (e){}
+    return log;
+  }
+  function getDailyGoal(){
+    var g = parseInt(localStorage.getItem(DAILY_GOAL_KEY) || "5", 10);
+    return g > 0 ? g : 5;
+  }
+  function setDailyGoal(n){
+    n = parseInt(n, 10);
+    if (n > 0) { try { localStorage.setItem(DAILY_GOAL_KEY, String(n)); } catch (e){} }
   }

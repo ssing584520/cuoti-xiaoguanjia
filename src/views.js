@@ -584,6 +584,7 @@
     var q = findQuestion(redoQueue[redoIndex]);
     if (!q) return;
     applyReview(q, grade);
+    logReviewDay(1);
     dbPut("questions", q).then(function(){
       redoIndex++;
       redoRevealed = false;

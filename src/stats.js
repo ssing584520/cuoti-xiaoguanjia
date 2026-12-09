@@ -1,5 +1,20 @@
   /* ===================== 学情分析 ===================== */
   function clampScore(n){ return Math.max(0, Math.min(100, Math.round(n))); }
+  function dayKey(d){
+    d = d || new Date();
+    function p(n){ return n < 10 ? "0" + n : "" + n; }
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  }
+  // 连续复习天数：从今天（若今天已复习）或昨天往前数，遇到空白天即中断。
+  function reviewStreak(log, ref){
+    log = log || {};
+    var d = ref ? new Date(ref) : new Date();
+    d.setHours(12, 0, 0, 0);
+    if (!log[dayKey(d)]) d.setDate(d.getDate() - 1);
+    var streak = 0;
+    while (log[dayKey(d)]) { streak++; d.setDate(d.getDate() - 1); }
+    return streak;
+  }
   // SM-2 简化版：根据自评等级调整难度因子 ease 与间隔 interval（天）。
   // grade: "again"（忘了）/ "hard"（模糊）/ "good"（记得）/ "easy"（简单）
   function srsNext(st, grade){
@@ -135,6 +150,24 @@
   function statsPanel(title, body){
     return '<div class="panel stat-block"><h3>' + title + "</h3>" + body + "</div>";
   }
+  function renderStreakBanner(){
+    var log = loadReviewLog();
+    var done = log[dayKey(new Date())] || 0;
+    var goal = getDailyGoal();
+    var streak = reviewStreak(log, new Date());
+    var pct = Math.min(100, Math.round(done / goal * 100));
+    var opts = [3, 5, 8, 10, 15].map(function(g){
+      return '<option value="' + g + '"' + (g === goal ? " selected" : "") + ">" + g + " 题/天</option>";
+    }).join("");
+    return '<div class="streak-banner">' +
+        '<div class="streak-flame"><span class="sf-num">' + streak + "</span><span class=\"sf-lbl\">🔥 连续复习</span></div>" +
+        '<div class="streak-goal">' +
+          '<div class="streak-goal-top"><span>今日复习目标</span><b>' + done + " / " + goal + "</b></div>" +
+          '<div class="bar"><i style="width:' + pct + "%;background:" + (done >= goal ? "var(--green)" : "var(--orange)") + '"></i></div>' +
+        "</div>" +
+        '<select class="streak-goal-set" id="dailyGoalSet" title="设置每日目标">' + opts + "</select>" +
+      "</div>";
+  }
   function renderStats(){
     renderSubjectPills($("#statsSubjectPills"), statsFilter, renderStatsList);
     renderStatsList();
@@ -156,7 +189,7 @@
         '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px;margin-bottom:6px"><span>整体掌握度</span><span>' + ov.mastery + '%</span></div>' +
         '<div class="bar"><i style="width:' + ov.mastery + '%;background:' + masteryColor(ov.mastery) + '"></i></div>' +
       "</div>";
-    var html = statsPanel("📈 学情总览", cards);
+    var html = renderStreakBanner() + statsPanel("📈 学情总览", cards);
 
     var weakRows = kps.filter(function(e){ return e.level !== "good"; }).slice(0, 12);
     var rankInner = weakRows.length ? weakRows.map(function(e){

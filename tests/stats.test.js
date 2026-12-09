@@ -31,7 +31,7 @@ const prelude = `
   function toast(){}
 `;
 
-const factory = new Function("fnow", prelude + engine + "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, renderStatsList, masteryLevel, clampScore, srsNext };");
+const factory = new Function("fnow", prelude + engine + "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, renderStatsList, masteryLevel, clampScore, srsNext, reviewStreak, dayKey };");
 
 // ---- 断言工具 ----
 let passed = 0, failed = 0;
@@ -55,6 +55,7 @@ function makeWith(questionsExpr) {
     "function subjectColor(){return '#000';}var SUBJECT_EMOJI={};function emptyState(t){return 'EMPTY:'+t;}" +
     "function renderSubjectPills(){}function $(sel){return {innerHTML:''};}function esc(v){return String(v==null?'':v);}" +
     "function generateVariants(){return Promise.resolve([]);}function toast(){}" +
+    "function loadReviewLog(){return {};}function getDailyGoal(){return 5;}" +
     engine +
     "\n state.questions = (" + questionsExpr + ");" +
     "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, reviewSchedule, renderStatsList, masteryLevel, clampScore, stateGetter: function(){ return state; } };")(now, DAY);
@@ -159,6 +160,23 @@ console.log("统计引擎测试\n");
   eq(api.srsNext({}, "easy"), { ease: 2.65, interval: 2, reps: 1 }, "首次 easy → 2 天、ease+0.15");
   eq(api.srsNext({ ease: 1.3, interval: 5, reps: 2 }, "again"), { ease: 1.3, interval: 1, reps: 0 }, "ease 下限 1.3");
   eq(api.srsNext({ ease: 2.95, interval: 5, reps: 2 }, "easy"), { ease: 3, interval: 20, reps: 3 }, "ease 上限 3.0");
+}
+
+// 11. 连续复习天数 reviewStreak
+{
+  const D = api.dayKey;
+  const ref = new Date(2026, 11, 9, 10, 0, 0); // 2026-12-09
+  const log = {};
+  // 今天、昨天、前天各复习过 → 连续 3 天
+  [0, 1, 2].forEach(function(i){ const d = new Date(2026, 11, 9 - i); log[D(d)] = 1; });
+  eq(api.reviewStreak(log, ref), 3, "今天起连续 3 天");
+  // 今天没复习，昨天/前天有 → 仍算 2 天（今天尚未中断）
+  const log2 = {}; [1, 2].forEach(function(i){ log2[D(new Date(2026, 11, 9 - i))] = 1; });
+  eq(api.reviewStreak(log2, ref), 2, "今天未复习不立即断签");
+  // 中间断开 → 只数到断点
+  const log3 = {}; [0, 1, 3, 4].forEach(function(i){ log3[D(new Date(2026, 11, 9 - i))] = 1; });
+  eq(api.reviewStreak(log3, ref), 2, "第 3 天缺口处中断");
+  eq(api.reviewStreak({}, ref), 0, "空日志 0 天");
 }
 
 console.log("\n通过 " + passed + "，失败 " + failed);

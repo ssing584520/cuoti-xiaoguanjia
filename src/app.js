@@ -193,6 +193,14 @@
       }
     });
 
+    $("#statsBody").addEventListener("change", function(e){
+      if (e.target.id === "dailyGoalSet") {
+        setDailyGoal(e.target.value);
+        renderStatsList();
+        toast("已设置每日目标 " + e.target.value + " 题", "ok");
+      }
+    });
+
     $("#paperPickList").addEventListener("change", function(e){
       var cb = e.target.closest('input[type="checkbox"][data-id]');
       if (!cb) return;
