@@ -271,7 +271,7 @@
     var figChk = $("#editHasFig");
     if (figChk) q.hasFigure = !!figChk.checked;
     var newSig = [q.text, q.answer, q.subject, (q.knowledgePoints || []).join(","), q.hasFigure].join("");
-    if (newSig !== oldSig) { q.redoSet = null; q.altVariants = null; }   // 题目变了，重做/变式缓存需重生成
+    if (newSig !== oldSig) { q.redoSet = null; q.altVariants = null; q.detectVariants = null; }   // 题目变了，重做/变式/检测缓存需重生成
     dbPut("questions", q).then(function(){
       closeModal("#editModal");
       renderBank();
@@ -658,7 +658,7 @@
           '<div class="modal-actions" style="justify-content:center"><button class="btn btn-green" id="redoDetect">✏️ 出题检测一下</button></div>';
       }
       body.innerHTML = done;
-      if (src) $("#redoDetect").onclick = startDetection;
+      if (src) $("#redoDetect").onclick = function(){ startDetection(); };
       return;
     }
     var q = findQuestion(redoQueue[redoIndex]);
@@ -936,6 +936,16 @@
     });
   }
 
+  // 出题检测的同类题：按源题缓存，同题只生成一次（force 时重生成）
+  function getDetectVariants(src, n, force){
+    n = n || 3;
+    if (!force && src.detectVariants && src.detectVariants.length) return Promise.resolve(src.detectVariants);
+    return generateVariantChoices(src, n).then(function(list){
+      src.detectVariants = list;
+      dbPut("questions", src);
+      return list;
+    });
+  }
   // 复习完成后的「出题检测」：挑一道有文字的题，用 AI 出几道同类题当场检测
   function detectSource(){
     for (var i = 0; i < redoQueue.length; i++){
@@ -944,33 +954,35 @@
     }
     return null;
   }
-  function startDetection(){
+  function startDetection(force){
     var src = detectSource();
     if (!src) return;
     if (!hasAIConfig(getAIConfig())) { toast("请先在设置里配置 AI 接口", "err"); openModal("#settingsModal"); return; }
     $("#redoHead").textContent = "出题检测";
     var body = $("#redoBody");
     body.innerHTML = '<div class="qa-empty" style="display:flex;align-items:center;gap:10px;justify-content:center"><span class="spinner"></span>正在生成同类题…</div>';
-    generateVariantChoices(src, 3).then(function(list){
-      renderDetection(list);
+    getDetectVariants(src, 3, force).then(function(list){
+      renderDetection(list, src);
     }).catch(function(err){
       body.innerHTML = '<p class="err-note">生成失败：' + esc(err && err.message ? err.message : String(err)) + "</p>" +
         '<div class="modal-actions"><button class="btn" id="redoDetectBack">返回</button></div>';
       $("#redoDetectBack").onclick = function(){ renderRedo(); };
     });
   }
-  function renderDetection(list){
+  function renderDetection(list, src){
     $("#redoHead").textContent = list.length + " 道检测题";
     var body = $("#redoBody");
     var html = '<p class="modal-note" style="margin-top:0">先独立选一选，再看解析核对。加油！</p>';
     html += renderVariantChoices(list);
     html += '<div class="modal-actions">' +
+      '<button class="mini-btn" id="redoDetectRegen">🔄 重新生成</button>' +
       (redoKp ? '<button class="btn" id="redoDetectAgain">🔁 再复习一轮</button>' : "") +
       '<button class="btn btn-green" id="redoDetectDone">完成</button></div>';
     body.innerHTML = html;
     wireVariantChoices(body, list, function(i, j, correct){
-      if (correct < 0 || j !== correct) saveWrongVariant(list[i], detectSource());
+      if (correct < 0 || j !== correct) saveWrongVariant(list[i], src || detectSource());
     });
+    $("#redoDetectRegen").onclick = function(){ startDetection(true); };
     $("#redoDetectDone").onclick = function(){ closeModal("#redoModal"); };
     var again = $("#redoDetectAgain");
     if (again) again.onclick = function(){ startRedo(redoKp); };
