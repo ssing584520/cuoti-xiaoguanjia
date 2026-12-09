@@ -358,6 +358,10 @@
   .redo-ans p{margin:4px 0}
   .redo-grade{margin-top:14px}
   .redo-grade-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .grade-banner{margin-top:12px;padding:10px 12px;border-radius:10px;font-weight:800;font-size:13.5px;border:2px solid}
+  .grade-banner.ok{background:#e7f8ee;border-color:#a9dcb8;color:#1b7f3b}
+  .grade-banner.bad{background:#fff0f0;border-color:#ffc9d6;color:#d64545}
+  .grade-comment{margin:8px 0 0;font-size:13.5px;line-height:1.7;color:#444}
   .report-text{width:100%;border:3px solid var(--ink);border-radius:14px;padding:12px;font-size:13.5px;line-height:1.7;font-family:inherit;background:#fffef9;resize:vertical}
   .ai-usage-summary{font-size:13px;font-weight:700;margin-bottom:10px}
   .ai-usage-spark{display:flex;align-items:flex-end;gap:8px;height:80px;padding:0 2px}
@@ -1612,6 +1616,28 @@
       { role: "system", content: KP_NOTE_SYSTEM },
       { role: "user", content: ctx }
     ], { maxTokens: 1000, temperature: 0.3 }).then(extractAIContent);
+  }
+
+  var GRADE_SYSTEM = "你是一位认真、鼓励式的中小学阅卷老师。请根据题目、参考答案和学生自己的作答，判断学生是否答对，并用一两句话点评（答对了就肯定并点出关键；答错了就指出错在哪、应该怎么改）。只输出一个 JSON 对象，不要输出解释或 Markdown 代码块：\n{\"correct\":true,\"comment\":\"点评\"}\ncorrect 为布尔值：学生答对为 true，答错为 false；若作答明显文不对题、空白或与题意无关，判 false。";
+  function gradeAnswer(q, studentAnswer){
+    studentAnswer = String(studentAnswer || "").trim();
+    var ctx = "题目：\n" + (q.text || "（这道题没有文字）") + "\n";
+    if (q.subject) ctx += "学科：" + q.subject + "\n";
+    if (q.knowledgePoints && q.knowledgePoints.length) ctx += "知识点：" + q.knowledgePoints.join("、") + "\n";
+    if (q.answer) ctx += "参考答案 / 解析：" + q.answer + "\n";
+    else ctx += "（本题没有存档参考答案，请你依据题目自行判断作答是否正确）\n";
+    ctx += "\n学生的作答：\n" + studentAnswer + "\n\n请判断对错并点评。";
+    var content = [{ type: "text", text: ctx }];
+    var imgUrl = q.hasFigure ? (q.figDataUrl || q.cropDataUrl) : "";
+    if (imgUrl) content.push({ type: "image_url", image_url: { url: imgUrl } });
+    return callAIChat([
+      { role: "system", content: GRADE_SYSTEM },
+      { role: "user", content: content }
+    ], { maxTokens: 500, temperature: 0.2 }).then(extractAIContent).then(function(text){
+      var o = extractJSON(text);
+      if (!o || typeof o.correct !== "boolean") throw new Error("判卷结果无法解析，请重试或手动自评");
+      return { correct: o.correct, comment: String(o.comment || "").slice(0, 300) };
+    });
   }
 
   function renderAIUsage(){
@@ -3090,6 +3116,33 @@
   }
 
   var redoQueue = [], redoIndex = 0, redoRevealed = false, redoKp = "";
+  var redoPhase = "answer";   // answer | grading | graded（配了 AI 时的作答-判卷模式）
+  var redoGrade = "";         // good | again —— AI 判定或一键改判后的档位
+  var redoComment = "";       // AI 判卷点评
+  var redoSnapshot = null;    // 入 SRS 前的字段快照，供一键改判回滚
+  var redoVariantsHtml = "";  // 本题已生成的同类题 HTML，避免改判时重复生成
+  var redoVarToken = 0;       // 异步变式题防串台
+
+  function resetRedoCard(){
+    redoRevealed = false;
+    redoPhase = "answer";
+    redoGrade = "";
+    redoComment = "";
+    redoSnapshot = null;
+    redoVariantsHtml = "";
+    redoVarToken++;
+  }
+  // 判卷/改判前给 SRS 字段拍快照，改判时可回滚再按新档位重算
+  function snapshotSRS(q){
+    return { ease: q.ease, interval: q.interval, reps: q.reps, reviewCount: q.reviewCount, wrongCount: q.wrongCount, lastWrongAt: q.lastWrongAt, lastReviewAt: q.lastReviewAt, nextReviewAt: q.nextReviewAt };
+  }
+  function restoreSRS(q, s){
+    if (!s) return;
+    q.ease = s.ease; q.interval = s.interval; q.reps = s.reps;
+    q.reviewCount = s.reviewCount; q.wrongCount = s.wrongCount;
+    q.lastWrongAt = s.lastWrongAt; q.lastReviewAt = s.lastReviewAt; q.nextReviewAt = s.nextReviewAt;
+  }
+
   function startRedo(kp){
     var qs = kp
       ? statsBase().filter(function(q){ return isDueQ(q) && (q.knowledgePoints || []).indexOf(kp) >= 0; })
@@ -3097,7 +3150,7 @@
     if (!qs.length) { toast("暂时没有可重做的错题", "err"); return; }
     redoQueue = qs.map(function(q){ return q.id; });
     redoIndex = 0;
-    redoRevealed = false;
+    resetRedoCard();
     redoKp = kp || "";
     renderRedo();
     openModal("#redoModal");
@@ -3119,6 +3172,13 @@
     var q = findQuestion(redoQueue[redoIndex]);
     if (!q) { redoIndex++; return renderRedo(); }
     $("#redoHead").textContent = (redoIndex + 1) + " / " + redoQueue.length;
+    if (hasAIConfig(getAIConfig()) && !redoRevealed) renderRedoAI(q);
+    else renderRedoLegacy(q);
+  }
+
+  // 没配 AI（或点了「直接看答案」）时的兜底：看答案 + 四档自评
+  function renderRedoLegacy(q){
+    var body = $("#redoBody");
     var html = '<div class="redo-q">';
     var imgUrl = questionImageUrl(q);
     if (imgUrl) html += '<img src="' + imgUrl + '" alt="">';
@@ -3140,6 +3200,126 @@
     body.innerHTML = html;
     if (!redoRevealed) $("#redoShow").onclick = function(){ redoRevealed = true; renderRedo(); };
   }
+
+  // 配了 AI 时的作答-判卷模式
+  function renderRedoAI(q){
+    var body = $("#redoBody");
+    var head = '<div class="redo-q">';
+    var imgUrl = questionImageUrl(q);
+    if (imgUrl) head += '<img src="' + imgUrl + '" alt="">';
+    head += '<div class="redo-text">' + esc(q.text || "（这道题没有文字）") + "</div></div>";
+
+    if (redoPhase === "answer") {
+      body.innerHTML = head +
+        '<label class="field" style="margin-top:12px"><span>你的作答</span>' +
+          '<textarea id="redoInput" rows="3" placeholder="先自己算/写一遍，再提交让 AI 判卷（写关键步骤也行）"></textarea></label>' +
+        '<div class="modal-actions">' +
+          '<button class="btn" id="redoAnswerSkip">不会，直接看答案</button>' +
+          '<button class="btn btn-green" id="redoSubmit">✅ 提交作答</button>' +
+        "</div>";
+      $("#redoSubmit").onclick = submitRedoAnswer;
+      $("#redoAnswerSkip").onclick = function(){ redoRevealed = true; renderRedo(); };
+      var ta = $("#redoInput"); if (ta && ta.focus) ta.focus();
+      return;
+    }
+    if (redoPhase === "grading") {
+      body.innerHTML = head + '<div class="qa-empty" style="display:flex;align-items:center;gap:10px;justify-content:center;margin-top:14px"><span class="spinner"></span>AI 正在判卷…</div>';
+      return;
+    }
+    // graded
+    var ok = redoGrade === "good";
+    var banner = ok
+      ? '<div class="grade-banner ok">✅ 做对了！已记一次「记得」，下次复习间隔会拉长。</div>'
+      : '<div class="grade-banner bad">❌ 这道做错了，已记一次「忘了」，明天再复习一次。</div>';
+    var comment = redoComment ? '<p class="grade-comment">' + esc(redoComment) + "</p>" : "";
+    var refAns = q.answer ? '<div class="redo-ans"><p><b>参考答案：</b>' + esc(q.answer) + "</p></div>" : "";
+    var last = redoIndex + 1 >= redoQueue.length;
+    var override = '<div class="redo-grade"><span class="hint">AI 判得对吗？判错可以改：</span><div class="redo-grade-btns">' +
+        '<button class="mini-btn' + (ok ? " ok" : "") + '" data-override="good">✅ 其实做对了</button>' +
+        '<button class="mini-btn' + (!ok ? " danger" : "") + '" data-override="again">❌ 其实做错了</button>' +
+      "</div></div>";
+    var variants = '<h4 class="sched-sub" style="margin-top:16px">🔁 换道同类题巩固</h4>' +
+      '<p class="hint" style="margin:0 0 6px">别在原题上背答案，做一道新鲜的试试～</p>' +
+      '<div id="redoVariants">' + (redoVariantsHtml || '<div class="qa-empty" style="display:flex;align-items:center;gap:8px;justify-content:center"><span class="spinner"></span>正在出同类题…</div>') + "</div>";
+    var actions = '<div class="modal-actions"><button class="btn btn-green" id="redoNext">' + (last ? "完成本轮 ▶" : "下一题 ▶") + "</button></div>";
+
+    body.innerHTML = head + banner + comment + refAns + override + variants + actions;
+    $("#redoNext").onclick = nextRedoCard;
+    if (!redoVariantsHtml) loadRedoVariants(q);
+  }
+  function submitRedoAnswer(){
+    if (redoIndex >= redoQueue.length || redoPhase === "grading") return;
+    var q = findQuestion(redoQueue[redoIndex]);
+    if (!q) return;
+    var input = $("#redoInput");
+    var text = input ? input.value.trim() : "";
+    if (!text) { toast("先写下你的作答吧", "err"); return; }
+    redoPhase = "grading";
+    renderRedo();
+    gradeAnswer(q, text).then(function(res){
+      redoGrade = res.correct ? "good" : "again";
+      redoComment = res.comment || "";
+      redoSnapshot = snapshotSRS(q);
+      applyReview(q, redoGrade);
+      logReviewDay(1);
+      return dbPut("questions", q);
+    }).then(function(){
+      redoPhase = "graded";
+      renderRedo();
+      renderBank();
+      renderStatsList();
+    }).catch(function(err){
+      redoPhase = "answer";
+      renderRedo();
+      toast("判卷失败：" + (err && err.message ? err.message : err), "err");
+    });
+  }
+  function overrideRedo(grade){
+    if (redoPhase !== "graded" || grade === redoGrade) return;
+    var q = findQuestion(redoQueue[redoIndex]);
+    if (!q) return;
+    restoreSRS(q, redoSnapshot);
+    redoGrade = grade;
+    applyReview(q, grade);
+    dbPut("questions", q).then(function(){
+      renderRedo();
+      renderBank();
+      renderStatsList();
+    });
+  }
+  function nextRedoCard(){
+    if (redoPhase === "grading") return;
+    redoIndex++;
+    resetRedoCard();
+    renderRedo();
+  }
+  function loadRedoVariants(q){
+    var token = redoVarToken;
+    generateVariants(q, 2).then(function(list){
+      if (token !== redoVarToken) return;
+      redoVariantsHtml = list.length ? list.map(function(v, i){
+        return '<div class="detect-item">' +
+          '<div class="detect-q"><b>变式 ' + (i + 1) + "　</b>" + esc(v.question) + "</div>" +
+          '<button class="mini-btn" data-detect-ans="' + i + '">👀 看答案</button>' +
+          '<div class="detect-a hidden">' + esc(v.answer || "（暂无答案）") + "</div></div>";
+      }).join("") : '<p class="hint" style="margin:0">暂时没生成出同类题，做下一题吧。</p>';
+      var box = $("#redoVariants");
+      if (box) { box.innerHTML = redoVariantsHtml; wireDetectAns(box); }
+    }).catch(function(){
+      if (token !== redoVarToken) return;
+      var box = $("#redoVariants");
+      if (box) box.innerHTML = '<p class="hint" style="margin:0">同类题生成失败，不影响继续复习。</p>';
+    });
+  }
+  function wireDetectAns(scope){
+    scope.querySelectorAll("[data-detect-ans]").forEach(function(b){
+      b.onclick = function(){
+        var a = b.parentNode.querySelector(".detect-a");
+        var hidden = a.classList.toggle("hidden");
+        b.textContent = hidden ? "👀 看答案" : "🙈 收起答案";
+      };
+    });
+  }
   function handleRedoGrade(grade){
     if (redoIndex >= redoQueue.length) return;
     var q = findQuestion(redoQueue[redoIndex]);
@@ -3147,11 +3327,8 @@
     applyReview(q, grade);
     logReviewDay(1);
     dbPut("questions", q).then(function(){
-      redoIndex++;
-      redoRevealed = false;
-      renderRedo();
+      nextRedoCard();
       renderBank();
-      renderStatsList();
     });
   }
 
@@ -3192,13 +3369,7 @@
       (redoKp ? '<button class="btn" id="redoDetectAgain">🔁 再复习一轮</button>' : "") +
       '<button class="btn btn-green" id="redoDetectDone">完成</button></div>';
     body.innerHTML = html;
-    body.querySelectorAll("[data-detect-ans]").forEach(function(b){
-      b.onclick = function(){
-        var a = b.parentNode.querySelector(".detect-a");
-        var hidden = a.classList.toggle("hidden");
-        b.textContent = hidden ? "👀 看答案" : "🙈 收起答案";
-      };
-    });
+    wireDetectAns(body);
     $("#redoDetectDone").onclick = function(){ closeModal("#redoModal"); };
     var again = $("#redoDetectAgain");
     if (again) again.onclick = function(){ startRedo(redoKp); };
@@ -3495,6 +3666,8 @@
 
     $$("[data-start-redo]").forEach(function(b){ b.onclick = function(){ startRedo(); }; });
     $("#redoBody").addEventListener("click", function(e){
+      var ov = e.target.closest("[data-override]");
+      if (ov) { overrideRedo(ov.dataset.override); return; }
       var g = e.target.closest("[data-grade]");
       if (g) handleRedoGrade(g.dataset.grade);
     });

@@ -421,6 +421,28 @@
     ], { maxTokens: 1000, temperature: 0.3 }).then(extractAIContent);
   }
 
+  var GRADE_SYSTEM = "你是一位认真、鼓励式的中小学阅卷老师。请根据题目、参考答案和学生自己的作答，判断学生是否答对，并用一两句话点评（答对了就肯定并点出关键；答错了就指出错在哪、应该怎么改）。只输出一个 JSON 对象，不要输出解释或 Markdown 代码块：\n{\"correct\":true,\"comment\":\"点评\"}\ncorrect 为布尔值：学生答对为 true，答错为 false；若作答明显文不对题、空白或与题意无关，判 false。";
+  function gradeAnswer(q, studentAnswer){
+    studentAnswer = String(studentAnswer || "").trim();
+    var ctx = "题目：\n" + (q.text || "（这道题没有文字）") + "\n";
+    if (q.subject) ctx += "学科：" + q.subject + "\n";
+    if (q.knowledgePoints && q.knowledgePoints.length) ctx += "知识点：" + q.knowledgePoints.join("、") + "\n";
+    if (q.answer) ctx += "参考答案 / 解析：" + q.answer + "\n";
+    else ctx += "（本题没有存档参考答案，请你依据题目自行判断作答是否正确）\n";
+    ctx += "\n学生的作答：\n" + studentAnswer + "\n\n请判断对错并点评。";
+    var content = [{ type: "text", text: ctx }];
+    var imgUrl = q.hasFigure ? (q.figDataUrl || q.cropDataUrl) : "";
+    if (imgUrl) content.push({ type: "image_url", image_url: { url: imgUrl } });
+    return callAIChat([
+      { role: "system", content: GRADE_SYSTEM },
+      { role: "user", content: content }
+    ], { maxTokens: 500, temperature: 0.2 }).then(extractAIContent).then(function(text){
+      var o = extractJSON(text);
+      if (!o || typeof o.correct !== "boolean") throw new Error("判卷结果无法解析，请重试或手动自评");
+      return { correct: o.correct, comment: String(o.comment || "").slice(0, 300) };
+    });
+  }
+
   function renderAIUsage(){
     var box = $("#aiUsageBox");
     if (!box) return;

@@ -289,6 +289,8 @@
 
     $$("[data-start-redo]").forEach(function(b){ b.onclick = function(){ startRedo(); }; });
     $("#redoBody").addEventListener("click", function(e){
+      var ov = e.target.closest("[data-override]");
+      if (ov) { overrideRedo(ov.dataset.override); return; }
       var g = e.target.closest("[data-grade]");
       if (g) handleRedoGrade(g.dataset.grade);
     });
