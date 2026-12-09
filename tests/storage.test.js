@@ -33,6 +33,8 @@ ok(qs.some(q => q.nextReviewAt <= Date.now()), "至少有一道题已到期（�
 ok(qs.some(q => q.nextReviewAt > Date.now()), "至少有一道题未到期");
 ok(new Set(qs.map(q => q.subject)).size >= 3, "覆盖至少 3 个学科");
 ok(qs.every(q => q.wrongCount >= 1), "wrongCount ≥ 1");
+ok(qs.every(q => q.cause), "每道演示题都带错因类别");
+ok(new Set(qs.map(q => q.cause)).size >= 3, "演示题覆盖多种错因");
 
 console.log("\n通过 " + passed + "，失败 " + failed);
 process.exit(failed ? 1 : 0);

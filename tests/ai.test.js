@@ -42,23 +42,28 @@ eq(api.extractJSON("not json"), null, "非法 JSON → null");
 
 // parseAIResult
 eq(
-  api.parseAIResult('{"subject":"数学","text":"1+1","error_reason":"算错","knowledge_points":["加法"],"answer":"2"}'),
-  { subject: "数学", text: "1+1", errorReason: "算错", knowledgePoints: ["加法"], answer: "2" },
-  "标准字段映射"
+  api.parseAIResult('{"subject":"数学","text":"1+1","error_reason":"算错","cause":"careless","knowledge_points":["加法"],"answer":"2"}'),
+  { subject: "数学", text: "1+1", errorReason: "算错", knowledgePoints: ["加法"], answer: "2", cause: "careless" },
+  "标准字段映射（含 cause）"
 );
 eq(
   api.parseAIResult('{"科目":"英语","题目":"abc","错因":"拼写","知识点":"时态，语态","答案":"xyz"}'),
-  { subject: "英语", text: "abc", errorReason: "拼写", knowledgePoints: ["时态", "语态"], answer: "xyz" },
+  { subject: "英语", text: "abc", errorReason: "拼写", knowledgePoints: ["时态", "语态"], answer: "xyz", cause: "" },
   "中文键名兼容"
 );
 eq(
+  api.parseAIResult('{"subject":"数学","cause":"概念不清"}'),
+  { subject: "数学", text: "", errorReason: "", knowledgePoints: [], answer: "", cause: "concept" },
+  "cause 中文标签 → key"
+);
+eq(
   api.parseAIResult('{"subject":"其它"}'),
-  { subject: "其他", text: "", errorReason: "", knowledgePoints: [], answer: "" },
+  { subject: "其他", text: "", errorReason: "", knowledgePoints: [], answer: "", cause: "" },
   "「其它」归一为「其他」"
 );
 eq(
   api.parseAIResult("这不是 JSON"),
-  { subject: "其他", text: "这不是 JSON", errorReason: "", knowledgePoints: [], answer: "" },
+  { subject: "其他", text: "这不是 JSON", errorReason: "", knowledgePoints: [], answer: "", cause: "" },
   "非 JSON 时退化为纯文本"
 );
 

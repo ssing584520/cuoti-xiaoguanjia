@@ -211,6 +211,7 @@
             "</div>" +
             '<label class="field"><span>题目文字</span><textarea data-f="text" rows="3">' + esc(r.text) + "</textarea></label>" +
             '<label class="field"><span>错因分析</span><textarea data-f="errorReason" rows="2">' + esc(r.errorReason) + "</textarea></label>" +
+            '<label class="field"><span>错因类别（AI 判断，可修改）</span><select data-f="cause">' + causeOptionsHTML(r.cause || "") + "</select></label>" +
             '<label class="field"><span>知识点（用逗号分隔）</span><input data-f="knowledgePoints" value="' + esc((r.knowledgePoints || []).join("，")) + '"></label>' +
             '<label class="field"><span>参考答案 / 解析（AI 生成，可修改）</span><textarea data-f="answer" rows="2">' + esc(r.answer) + "</textarea></label>" +
           "</div>" +
@@ -306,6 +307,7 @@
         source: g("source").trim(),
         text: g("text").trim(),
         errorReason: g("errorReason").trim(),
+        cause: normalizeCause(g("cause")),
         knowledgePoints: normalizeKP(g("knowledgePoints")),
         answer: g("answer").trim(),
         cropDataUrl: img ? img.src : "",

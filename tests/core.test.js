@@ -21,7 +21,7 @@ global.localStorage = {
 const api = new Function(
   "function dayKey(d){ d=d||new Date(); function p(n){return n<10?'0'+n:''+n;} return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }" +
   engine +
-  "\n return { esc, normalizeKP, normalizeSubject, uniqueSubjects, uniqueSources, uniqueKnowledgePoints, backupReminderInfo, meterAICall, loadAIUsage, dayKey, state, BACKUP_KEY };"
+  "\n return { esc, normalizeKP, normalizeSubject, uniqueSubjects, uniqueSources, uniqueKnowledgePoints, backupReminderInfo, meterAICall, loadAIUsage, dayKey, normalizeCause, causeLabel, causeInfo, ERROR_CAUSES, state, BACKUP_KEY };"
 )();
 
 let passed = 0, failed = 0;
@@ -88,6 +88,17 @@ api.meterAICall(0);
 const usage = api.loadAIUsage();
 const todayKey = api.dayKey(new Date());
 eq(usage[todayKey], { calls: 2, tokens: 120 }, "今日累计 2 次 / 120 tokens");
+
+// 错因归类 normalizeCause
+eq(api.normalizeCause("concept"), "concept", "英文 key 原样");
+eq(api.normalizeCause("概念不清"), "concept", "中文标签 → key");
+eq(api.normalizeCause("Careless"), "careless", "大小写不敏感");
+eq(api.normalizeCause("计算粗心吧"), "careless", "包含关键词 → 归类");
+eq(api.normalizeCause("乱七八糟"), "", "无法识别 → 空");
+eq(api.normalizeCause(""), "", "空串 → 空");
+eq(api.causeLabel("memory"), "记忆遗忘", "causeLabel 映射");
+eq(api.causeLabel(""), "未归类", "空 key → 未归类");
+ok(api.causeInfo("careless") && api.causeInfo("careless").color, "causeInfo 带颜色");
 
 console.log("\n通过 " + passed + "，失败 " + failed);
 process.exit(failed ? 1 : 0);

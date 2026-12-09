@@ -152,12 +152,14 @@
     "1. 先独立、完整地解题。answer 要给出关键步骤和最终答案：数学题写清运算过程，选择题写清正确选项及理由，语文/英语给出参考答案要点。不要编造教材原文或所谓标准答案；信息不全时在 answer 中说明缺少什么条件。\n" +
     "2. error_reason：图片中能清楚看到学生的作答或批改痕迹时，指出具体错在哪一步、为什么错；看不到时，给出这道题最常见的易错点，并以「（未见学生作答，以下为常见易错点）」开头，不要假装看到了。\n" +
     "3. knowledge_points 用规范、简短的知识点名称，2~4 个。\n" +
-    "4. 如果用户补充了孩子的答案、老师讲评或标准答案，以补充信息为准来修正 error_reason 和 answer。\n" +
+    "4. cause 从 concept(概念不清)/method(思路方法)/formula(公式法则)/careless(计算粗心)/reading(审题不清)/memory(记忆遗忘)/other(其他) 中，选一个最主要的原因，只填英文关键词。\n" +
+    "5. 如果用户补充了孩子的答案、老师讲评或标准答案，以补充信息为准来修正 error_reason 和 answer。\n" +
     "JSON 字段如下：\n" +
     "{\n" +
     "  \"subject\": \"从 语文/数学/英语/科学/物理/化学/生物/历史/地理/道德与法治/其他 中选一个\",\n" +
     "  \"text\": \"完整题目文字，包含选项，保留换行\",\n" +
     "  \"error_reason\": \"具体错因；或「（未见学生作答，以下为常见易错点）……」\",\n" +
+    "  \"cause\": \"concept / method / formula / careless / reading / memory / other\",\n" +
     "  \"knowledge_points\": [\"相关知识点1\", \"相关知识点2\"],\n" +
     "  \"answer\": \"参考解答与关键步骤（AI 生成，供核对）\"\n" +
     "}";
@@ -179,14 +181,15 @@
   function parseAIResult(content){
     var o = extractJSON(content);
     if (!o) {
-      return { subject: "其他", text: cleanJSONText(content), errorReason: "", knowledgePoints: [], answer: "" };
+      return { subject: "其他", text: cleanJSONText(content), errorReason: "", knowledgePoints: [], answer: "", cause: "" };
     }
     return {
       subject: normalizeSubject(o.subject || o["科目"]),
       text: o.text || o["题目"] || o.question || "",
       errorReason: o.error_reason || o.errorReason || o["错因"] || "",
       knowledgePoints: normalizeKP(o.knowledge_points || o.knowledgePoints || o["知识点"]),
-      answer: o.answer || o["答案"] || ""
+      answer: o.answer || o["答案"] || "",
+      cause: normalizeCause(o.cause || o["错因类别"] || "")
     };
   }
 
@@ -318,7 +321,8 @@
   }
 
   var ANALYZE_SYSTEM = "你是一位严谨、经验丰富的中小学老师。题目文字已经由用户确认，不要重新识别或修改题目文字。请结合题目文字和图片中学生的作答/批改痕迹，重新分析错因，并给出参考答案与解析。只输出一个 JSON 对象，不要输出解释或 Markdown 代码块：\n" +
-    "{\"error_reason\":\"具体错因；若看不到学生作答，给出常见易错点并注明「（未见学生作答，以下为常见易错点）」\",\"answer\":\"参考答案与关键步骤\"}\n" +
+    "{\"error_reason\":\"具体错因；若看不到学生作答，给出常见易错点并注明「（未见学生作答，以下为常见易错点）」\",\"cause\":\"concept / method / formula / careless / reading / memory / other 之一\",\"answer\":\"参考答案与关键步骤\"}\n" +
+    "cause 从 concept(概念不清)/method(思路方法)/formula(公式法则)/careless(计算粗心)/reading(审题不清)/memory(记忆遗忘)/other(其他) 中选最主要的一个。\n" +
     "如果用户补充了孩子的答案、老师讲评或标准答案，以补充信息为准。";
   function analyzeQuestion(opts){
     opts = opts || {};
@@ -338,9 +342,45 @@
       if (!o) throw new Error("AI 没有返回可解析的结果");
       return {
         errorReason: o.error_reason || o.errorReason || o["错因"] || "",
-        answer: o.answer || o["答案"] || ""
+        answer: o.answer || o["答案"] || "",
+        cause: normalizeCause(o.cause || o["错因类别"] || "")
       };
     });
+  }
+
+  var CAUSE_SYSTEM = "你是中小学错因分析助手。只回复一个英文关键词，不要任何解释。";
+  function classifyCause(q){
+    var text = String((q && q.text) || "").trim();
+    var reason = String((q && q.errorReason) || "").trim();
+    if (!text && !reason) return Promise.resolve("");
+    var msg = "请判断下面这道错题最主要的原因类别，只回复一个词：\n" +
+      "concept=概念不清  method=思路方法  formula=公式法则  careless=计算粗心  reading=审题不清  memory=记忆遗忘  other=其他\n\n" +
+      "题目：" + text + "\n错因：" + reason;
+    return callAIChat([
+      { role: "system", content: CAUSE_SYSTEM },
+      { role: "user", content: msg }
+    ], { maxTokens: 8, temperature: 0 }).then(extractAIContent).then(function(raw){
+      var low = String(raw || "").toLowerCase();
+      for (var i = 0; i < CAUSE_KEYS.length; i++) if (low.indexOf(CAUSE_KEYS[i]) >= 0) return CAUSE_KEYS[i];
+      return normalizeCause(raw) || "other";
+    });
+  }
+  // 顺序回填未归类的错题（避免并发过高触发限流）
+  function backfillCauses(onProgress){
+    var pending = state.questions.filter(function(q){ return !q.cause; });
+    if (!pending.length) return Promise.resolve(0);
+    if (!hasAIConfig(getAIConfig())) return Promise.reject(new Error("NO_CONFIG"));
+    var done = 0;
+    return pending.reduce(function(chain, q){
+      return chain.then(function(){
+        return classifyCause(q).then(function(k){
+          if (k) { q.cause = k; return dbPut("questions", q); }
+        }).catch(function(){ /* 单题失败跳过 */ }).then(function(){
+          done++;
+          if (onProgress) onProgress(done, pending.length);
+        });
+      });
+    }, Promise.resolve()).then(function(){ return done; });
   }
 
   var FOLLOWUP_SYSTEM = "你是一位耐心、善于引导的中小学老师，正在就一道具体的错题回答学生的问题。请结合题目文字、参考答案和错因，用学生听得懂的方式讲解，可以分步骤、举例子、指出易错点。回答简洁清晰，不要输出 Markdown 代码块。";

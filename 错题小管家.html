@@ -154,6 +154,7 @@
   .q-body{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
   .q-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .q-source{font-size:11px;color:#6b7190;background:#f1f3f9;border-radius:8px;padding:2px 8px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+  .q-cause{font-size:11px;border-radius:999px;padding:2px 9px;font-weight:800;white-space:nowrap}
   .q-text{margin:0;font-size:13px;line-height:1.5;color:#3c4250;white-space:pre-wrap;word-break:break-word}
   .tags{display:flex;flex-wrap:wrap;gap:6px}
   .tag{font-size:11px;background:#eef4ff;border:1.5px solid #c7d7ff;color:#3f5dbd;border-radius:8px;padding:2px 8px;font-weight:700}
@@ -452,6 +453,7 @@
       <div class="filter-row">
         <select id="bankSource" class="grow"></select>
         <select id="bankKP" class="grow"></select>
+        <select id="bankCause" class="grow"></select>
       </div>
     </div>
     <div id="bankList"></div>
@@ -598,8 +600,9 @@
     <div class="edit-thumb" id="editThumb"></div>
     <div class="grid2">
       <label class="field"><span>科目</span><select id="editSubject"></select></label>
-      <label class="field"><span>来源</span><input id="editSource" list="sourceOptions" placeholder="如：期中试卷"></label>
+      <label class="field"><span>错因类别</span><select id="editCause"></select></label>
     </div>
+    <label class="field" style="margin-top:10px"><span>来源</span><input id="editSource" list="sourceOptions" placeholder="如：期中试卷"></label>
     <label class="field" style="margin-top:10px"><span>题目文字</span><textarea id="editText" rows="3"></textarea></label>
     <label class="field" style="margin-top:10px"><span>错因分析</span><textarea id="editReason" rows="2"></textarea></label>
     <label class="field" style="margin-top:10px"><span>知识点（用逗号分隔）</span><input id="editKP" placeholder="如：分数加减，通分"></label>
@@ -658,6 +661,35 @@
   var SUBJECT_EMOJI = {"语文":"📖","数学":"🔢","英语":"🔤","科学":"🔬","物理":"⚛️","化学":"🧪","生物":"🌱","历史":"🏛️","地理":"🌍","道德与法治":"⚖️","其他":"📌"};
   var SUBJECT_COLORS = {"语文":"#ff8fbf","数学":"#5aa9ff","英语":"#a78bfa","科学":"#5fd36f","物理":"#4a90e2","化学":"#ff9f43","生物":"#4caf7d","历史":"#c98a4b","地理":"#3fb8af","道德与法治":"#e0578a","其他":"#8a90a2"};
   var AVATARS = ["🦊","🐼","🐯","🐰","🐨","🐸","🐵","🦄","🐧","🐳","🦖","🐙","🐤","🌟"];
+  var ERROR_CAUSES = [
+    { key: "concept",  label: "概念不清", emoji: "🧠", color: "#5aa9ff", advice: "建议先把概念、定义讲透，再练习巩固。" },
+    { key: "method",   label: "思路方法", emoji: "🧩", color: "#a78bfa", advice: "多总结这类题的解题套路与步骤。" },
+    { key: "formula",  label: "公式法则", emoji: "📐", color: "#3fb8af", advice: "把公式/法则抄成小卡片，常看常默。" },
+    { key: "careless", label: "计算粗心", emoji: "✏️", color: "#ff9f43", advice: "提醒做完先检查，计算放慢一点。" },
+    { key: "reading",  label: "审题不清", emoji: "👀", color: "#ee5253", advice: "先圈关键词、读两遍题再动笔。" },
+    { key: "memory",   label: "记忆遗忘", emoji: "💤", color: "#8395a7", advice: "增加复习频率，用零碎时间回忆。" },
+    { key: "other",    label: "其他",     emoji: "❓", color: "#b2bec3", advice: "" }
+  ];
+  var CAUSE_KEYS = ERROR_CAUSES.map(function(c){ return c.key; });
+  var CAUSE_BY_KEY = {};
+  ERROR_CAUSES.forEach(function(c){ CAUSE_BY_KEY[c.key] = c; });
+  function causeInfo(key){ return CAUSE_BY_KEY[key] || null; }
+  function causeLabel(key){ var c = CAUSE_BY_KEY[key]; return c ? c.label : "未归类"; }
+  function normalizeCause(key){
+    key = String(key || "").trim();
+    if (!key) return "";
+    if (CAUSE_BY_KEY[key]) return key;
+    var lower = key.toLowerCase();
+    if (CAUSE_BY_KEY[lower]) return lower;
+    for (var i = 0; i < ERROR_CAUSES.length; i++){
+      var c = ERROR_CAUSES[i];
+      if (key.indexOf(c.label) >= 0 || c.label.indexOf(key) >= 0) return c.key;
+    }
+    for (var j = 0; j < CAUSE_KEYS.length; j++){
+      if (lower.indexOf(CAUSE_KEYS[j]) >= 0) return CAUSE_KEYS[j];
+    }
+    return "";
+  }
   var AI_KEY = "cuoti_ai_settings";
   var CURRENT_KEY = "cuoti_current_profile";
   var BACKUP_KEY = "cuoti_last_backup";
@@ -669,7 +701,7 @@
     newAvatar: AVATARS[0],
     paperSelected: {}
   };
-  var bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部" };
+  var bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部", cause: "全部" };
   var paperFilter = { subject: "全部", source: "全部", kp: "全部" };
   var statsFilter = { subject: "全部" };
   var editor = { canvas: null, ctx: null, imgCanvas: null, boxes: [], drawing: false, start: null, current: null, figMode: false };
@@ -751,6 +783,7 @@
     if (typeof q.nextReviewAt !== "number") q.nextReviewAt = (typeof q.createdAt === "number" ? q.createdAt : Date.now());
     if (typeof q.reviewCount !== "number") q.reviewCount = 0;
     if (typeof q.lastWrongAt !== "number") q.lastWrongAt = (typeof q.createdAt === "number" ? q.createdAt : Date.now());
+    if (typeof q.cause !== "string") q.cause = "";
     return q;
   }
   function isDueQ(q){
@@ -990,7 +1023,7 @@
   function switchProfile(id){
     state.currentProfileId = id;
     localStorage.setItem(CURRENT_KEY, id || "");
-    bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部" };
+    bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部", cause: "全部" };
     paperFilter = { subject: "全部", source: "全部", kp: "全部" };
     state.paperSelected = {};
     renderChip();
@@ -1069,7 +1102,7 @@
   // ---- 演示模式：一键生成一套带复习进度的示例数据 ----
   function buildDemoQuestions(profileId){
     var now = Date.now(), D = 86400000;
-    function mk(subject, src, text, kps, errText, answer, wrong, reviews, nextInDays, ageDays){
+    function mk(subject, src, text, kps, errText, answer, wrong, reviews, nextInDays, ageDays, cause){
       var created = now - ageDays * D;
       return ensureReviewFields({
         id: genId(), profileId: profileId, createdAt: created,
@@ -1078,26 +1111,27 @@
         wrongCount: wrong, reviewCount: reviews,
         lastWrongAt: now - ageDays * D,
         nextReviewAt: now + nextInDays * D,
-        ease: 2.5, interval: 1, reps: reviews
+        ease: 2.5, interval: 1, reps: reviews,
+        cause: cause || ""
       });
     }
     return [
       mk("数学", "第三单元测验", "计算：3/4 + 1/6 = ？", ["分数加减", "通分"],
-        "通分时只把分子相加，分母直接相加了", "通分到 12：9/12 + 2/12 = 11/12", 4, 0, -1, 2),
+        "通分时只把分子相加，分母直接相加了", "通分到 12：9/12 + 2/12 = 11/12", 4, 0, -1, 2, "concept"),
       mk("数学", "课后练习", "把下列分数通分并比较大小：2/3 和 5/8", ["通分", "分数比较"],
-        "没找到最小公倍数，通分后分母很大", "24 为公分母：16/24 与 15/24，所以 2/3 更大", 3, 0, -1, 3),
+        "没找到最小公倍数，通分后分母很大", "24 为公分母：16/24 与 15/24，所以 2/3 更大", 3, 0, -1, 3, "concept"),
       mk("数学", "单元测验", "解方程：2x + 5 = 17", ["一元一次方程"],
-        "移项时忘记变号", "2x = 12，x = 6", 1, 3, 6, 9),
+        "移项时忘记变号", "2x = 12，x = 6", 1, 3, 6, 9, "careless"),
       mk("数学", "期中试卷", "甲车每小时行 60 千米，3 小时后乙车出发追甲车，乙车每小时 90 千米，几小时追上？",
-        ["追及问题", "应用题"], "把速度差算成了速度和", "速度差 30 千米/时，甲车已领先 180 千米，180÷30 = 6 小时", 2, 0, -1, 5),
+        ["追及问题", "应用题"], "把速度差算成了速度和", "速度差 30 千米/时，甲车已领先 180 千米，180÷30 = 6 小时", 2, 0, -1, 5, "method"),
       mk("英语", "语法专项", "She ___ (go) to school yesterday.", ["一般过去时"],
-        "没有注意 yesterday 这个过去时间标志", "went", 2, 1, 0, 4),
+        "没有注意 yesterday 这个过去时间标志", "went", 2, 1, 0, 4, "reading"),
       mk("英语", "单词听写", "根据中文写单词：图书馆", ["单词拼写"],
-        "元音字母记混了", "library", 1, 2, 8, 12),
+        "元音字母记混了", "library", 1, 2, 8, 12, "memory"),
       mk("语文", "单元测验", "修改病句：通过这次活动，使我懂得了团结的重要性。", ["修改病句"],
-        "滥用介词导致句子缺少主语", "删去「通过」或「使」：这次活动使我懂得了团结的重要性。", 3, 0, -1, 6),
+        "滥用介词导致句子缺少主语", "删去「通过」或「使」：这次活动使我懂得了团结的重要性。", 3, 0, -1, 6, "concept"),
       mk("语文", "课文默写", "给多音字注音并组词：长", ["多音字"],
-        "没有区分不同读音的用法", "cháng（长短）/ zhǎng（长大）", 1, 1, 10, 14)
+        "没有区分不同读音的用法", "cháng（长短）/ zhǎng（长大）", 1, 1, 10, 14, "memory")
     ];
   }
   function loadDemo(){
@@ -1270,12 +1304,14 @@
     "1. 先独立、完整地解题。answer 要给出关键步骤和最终答案：数学题写清运算过程，选择题写清正确选项及理由，语文/英语给出参考答案要点。不要编造教材原文或所谓标准答案；信息不全时在 answer 中说明缺少什么条件。\n" +
     "2. error_reason：图片中能清楚看到学生的作答或批改痕迹时，指出具体错在哪一步、为什么错；看不到时，给出这道题最常见的易错点，并以「（未见学生作答，以下为常见易错点）」开头，不要假装看到了。\n" +
     "3. knowledge_points 用规范、简短的知识点名称，2~4 个。\n" +
-    "4. 如果用户补充了孩子的答案、老师讲评或标准答案，以补充信息为准来修正 error_reason 和 answer。\n" +
+    "4. cause 从 concept(概念不清)/method(思路方法)/formula(公式法则)/careless(计算粗心)/reading(审题不清)/memory(记忆遗忘)/other(其他) 中，选一个最主要的原因，只填英文关键词。\n" +
+    "5. 如果用户补充了孩子的答案、老师讲评或标准答案，以补充信息为准来修正 error_reason 和 answer。\n" +
     "JSON 字段如下：\n" +
     "{\n" +
     "  \"subject\": \"从 语文/数学/英语/科学/物理/化学/生物/历史/地理/道德与法治/其他 中选一个\",\n" +
     "  \"text\": \"完整题目文字，包含选项，保留换行\",\n" +
     "  \"error_reason\": \"具体错因；或「（未见学生作答，以下为常见易错点）……」\",\n" +
+    "  \"cause\": \"concept / method / formula / careless / reading / memory / other\",\n" +
     "  \"knowledge_points\": [\"相关知识点1\", \"相关知识点2\"],\n" +
     "  \"answer\": \"参考解答与关键步骤（AI 生成，供核对）\"\n" +
     "}";
@@ -1297,14 +1333,15 @@
   function parseAIResult(content){
     var o = extractJSON(content);
     if (!o) {
-      return { subject: "其他", text: cleanJSONText(content), errorReason: "", knowledgePoints: [], answer: "" };
+      return { subject: "其他", text: cleanJSONText(content), errorReason: "", knowledgePoints: [], answer: "", cause: "" };
     }
     return {
       subject: normalizeSubject(o.subject || o["科目"]),
       text: o.text || o["题目"] || o.question || "",
       errorReason: o.error_reason || o.errorReason || o["错因"] || "",
       knowledgePoints: normalizeKP(o.knowledge_points || o.knowledgePoints || o["知识点"]),
-      answer: o.answer || o["答案"] || ""
+      answer: o.answer || o["答案"] || "",
+      cause: normalizeCause(o.cause || o["错因类别"] || "")
     };
   }
 
@@ -1436,7 +1473,8 @@
   }
 
   var ANALYZE_SYSTEM = "你是一位严谨、经验丰富的中小学老师。题目文字已经由用户确认，不要重新识别或修改题目文字。请结合题目文字和图片中学生的作答/批改痕迹，重新分析错因，并给出参考答案与解析。只输出一个 JSON 对象，不要输出解释或 Markdown 代码块：\n" +
-    "{\"error_reason\":\"具体错因；若看不到学生作答，给出常见易错点并注明「（未见学生作答，以下为常见易错点）」\",\"answer\":\"参考答案与关键步骤\"}\n" +
+    "{\"error_reason\":\"具体错因；若看不到学生作答，给出常见易错点并注明「（未见学生作答，以下为常见易错点）」\",\"cause\":\"concept / method / formula / careless / reading / memory / other 之一\",\"answer\":\"参考答案与关键步骤\"}\n" +
+    "cause 从 concept(概念不清)/method(思路方法)/formula(公式法则)/careless(计算粗心)/reading(审题不清)/memory(记忆遗忘)/other(其他) 中选最主要的一个。\n" +
     "如果用户补充了孩子的答案、老师讲评或标准答案，以补充信息为准。";
   function analyzeQuestion(opts){
     opts = opts || {};
@@ -1456,9 +1494,45 @@
       if (!o) throw new Error("AI 没有返回可解析的结果");
       return {
         errorReason: o.error_reason || o.errorReason || o["错因"] || "",
-        answer: o.answer || o["答案"] || ""
+        answer: o.answer || o["答案"] || "",
+        cause: normalizeCause(o.cause || o["错因类别"] || "")
       };
     });
+  }
+
+  var CAUSE_SYSTEM = "你是中小学错因分析助手。只回复一个英文关键词，不要任何解释。";
+  function classifyCause(q){
+    var text = String((q && q.text) || "").trim();
+    var reason = String((q && q.errorReason) || "").trim();
+    if (!text && !reason) return Promise.resolve("");
+    var msg = "请判断下面这道错题最主要的原因类别，只回复一个词：\n" +
+      "concept=概念不清  method=思路方法  formula=公式法则  careless=计算粗心  reading=审题不清  memory=记忆遗忘  other=其他\n\n" +
+      "题目：" + text + "\n错因：" + reason;
+    return callAIChat([
+      { role: "system", content: CAUSE_SYSTEM },
+      { role: "user", content: msg }
+    ], { maxTokens: 8, temperature: 0 }).then(extractAIContent).then(function(raw){
+      var low = String(raw || "").toLowerCase();
+      for (var i = 0; i < CAUSE_KEYS.length; i++) if (low.indexOf(CAUSE_KEYS[i]) >= 0) return CAUSE_KEYS[i];
+      return normalizeCause(raw) || "other";
+    });
+  }
+  // 顺序回填未归类的错题（避免并发过高触发限流）
+  function backfillCauses(onProgress){
+    var pending = state.questions.filter(function(q){ return !q.cause; });
+    if (!pending.length) return Promise.resolve(0);
+    if (!hasAIConfig(getAIConfig())) return Promise.reject(new Error("NO_CONFIG"));
+    var done = 0;
+    return pending.reduce(function(chain, q){
+      return chain.then(function(){
+        return classifyCause(q).then(function(k){
+          if (k) { q.cause = k; return dbPut("questions", q); }
+        }).catch(function(){ /* 单题失败跳过 */ }).then(function(){
+          done++;
+          if (onProgress) onProgress(done, pending.length);
+        });
+      });
+    }, Promise.resolve()).then(function(){ return done; });
   }
 
   var FOLLOWUP_SYSTEM = "你是一位耐心、善于引导的中小学老师，正在就一道具体的错题回答学生的问题。请结合题目文字、参考答案和错因，用学生听得懂的方式讲解，可以分步骤、举例子、指出易错点。回答简洁清晰，不要输出 Markdown 代码块。";
@@ -1778,6 +1852,7 @@
             "</div>" +
             '<label class="field"><span>题目文字</span><textarea data-f="text" rows="3">' + esc(r.text) + "</textarea></label>" +
             '<label class="field"><span>错因分析</span><textarea data-f="errorReason" rows="2">' + esc(r.errorReason) + "</textarea></label>" +
+            '<label class="field"><span>错因类别（AI 判断，可修改）</span><select data-f="cause">' + causeOptionsHTML(r.cause || "") + "</select></label>" +
             '<label class="field"><span>知识点（用逗号分隔）</span><input data-f="knowledgePoints" value="' + esc((r.knowledgePoints || []).join("，")) + '"></label>' +
             '<label class="field"><span>参考答案 / 解析（AI 生成，可修改）</span><textarea data-f="answer" rows="2">' + esc(r.answer) + "</textarea></label>" +
           "</div>" +
@@ -1873,6 +1948,7 @@
         source: g("source").trim(),
         text: g("text").trim(),
         errorReason: g("errorReason").trim(),
+        cause: normalizeCause(g("cause")),
         knowledgePoints: normalizeKP(g("knowledgePoints")),
         answer: g("answer").trim(),
         cropDataUrl: img ? img.src : "",
@@ -2010,6 +2086,22 @@
     arr.sort(function(a, b){ return a.mastery - b.mastery; });
     return arr;
   }
+  function causeAgg(){
+    var map = {};
+    statsBase().forEach(function(q){
+      var k = q.cause || "";
+      var e = map[k] || (map[k] = { key: k, count: 0 });
+      e.count += 1;
+    });
+    var arr = Object.keys(map).map(function(k){
+      var e = map[k];
+      e.label = e.key ? causeLabel(e.key) : "未归类";
+      e.info = e.key ? causeInfo(e.key) : null;
+      return e;
+    });
+    arr.sort(function(a, b){ return b.count - a.count; });
+    return arr;
+  }
   function overview(){
     var qs = statsBase();
     var due = 0, mastered = 0, sum = 0;
@@ -2120,6 +2212,11 @@
     lines.push("📚 各科目掌握度");
     if (f.subs.length) f.subs.forEach(function(s){ lines.push("· " + s.subject + " " + s.mastery + "% · " + s.count + "题"); });
     else lines.push("· 暂无数据");
+    if (f.topCause) {
+      lines.push("");
+      lines.push("🔎 主要错因");
+      lines.push("· " + f.topCause.label + "（" + f.topCause.count + " 道）" + (f.topCause.advice ? "——" + f.topCause.advice : ""));
+    }
     lines.push("");
     lines.push("🗓️ 还有 " + f.due + " 道错题待复习。");
     lines.push("");
@@ -2138,6 +2235,7 @@
     }
     var ov = overview();
     var p = currentProfile();
+    var topC = causeAgg().filter(function(e){ return e.key; })[0];
     return composeReport({
       name: p ? p.name : "孩子",
       date: dayKey(now),
@@ -2146,7 +2244,8 @@
       weekDays: weekDays, weekDone: weekDone,
       weak: kpAgg().filter(function(e){ return e.level !== "good"; }).slice(0, 5),
       subs: subjectAgg(),
-      due: ov.due
+      due: ov.due,
+      topCause: topC ? { label: topC.label, count: topC.count, advice: topC.info ? topC.info.advice : "" } : null
     });
   }
   function renderStats(){
@@ -2190,6 +2289,25 @@
         '<div class="bar"><i style="width:' + e.mastery + '%;background:' + subjectColor(e.subject) + '"></i></div></div>';
     }).join("");
     html += statsPanel("📚 各科目掌握度", subInner);
+
+    var causes = causeAgg();
+    if (causes.length) {
+      var tot2 = causes.reduce(function(s, e){ return s + e.count; }, 0) || 1;
+      var unclassified = causes.reduce(function(s, e){ return s + (e.key ? 0 : e.count); }, 0);
+      var top = causes.filter(function(e){ return e.key; })[0];
+      var causeBars = causes.map(function(e){
+        var c = e.info ? e.info.color : "#b2bec3";
+        var em = e.info ? e.info.emoji : "❔";
+        return '<div style="margin-bottom:10px">' +
+          '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px;margin-bottom:5px">' +
+            "<span>" + em + " " + esc(e.label) + "</span>" +
+            "<span>" + Math.round(e.count / tot2 * 100) + "% · " + e.count + "题</span></div>" +
+          '<div class="bar"><i style="width:' + Math.round(e.count / tot2 * 100) + "%;background:" + c + '"></i></div></div>';
+      }).join("");
+      var insight = top ? '<p class="hint" style="margin:10px 0 0">💡 最常见错因：<b>' + esc(top.label) + "</b>（" + top.count + " 道）。" + esc(top.info.advice || "") + "</p>" : "";
+      var backfill = unclassified ? '<button class="mini-btn" id="backfillCauseBtn" style="margin-top:10px">🤖 归类未标注的 ' + unclassified + " 道题</button>" : "";
+      html += statsPanel("🔎 错因分布", causeBars + insight + backfill);
+    }
 
     var good = 0, mid = 0, weak = 0;
     kps.forEach(function(e){ if (e.level === "good") good++; else if (e.level === "mid") mid++; else weak++; });
@@ -2346,6 +2464,26 @@
     select.value = filter.source;
     select.onchange = function(){ filter.source = select.value; onChange(); };
   }
+  function causeOptionsHTML(selected){
+    var html = '<option value="">未归类</option>';
+    html += ERROR_CAUSES.map(function(c){
+      return '<option value="' + c.key + '"' + (c.key === selected ? " selected" : "") + ">" + c.emoji + " " + c.label + "</option>";
+    }).join("");
+    return html;
+  }
+  function renderCauseSelect(select, filter, onChange){
+    if (!select) return;
+    var used = {};
+    state.questions.forEach(function(q){ if (q.cause) used[q.cause] = 1; });
+    var html = '<option value="全部">全部错因</option>';
+    html += ERROR_CAUSES.filter(function(c){ return used[c.key]; }).map(function(c){
+      return '<option value="' + c.key + '"' + (c.key === filter.cause ? " selected" : "") + ">" + c.emoji + " " + c.label + "</option>";
+    }).join("");
+    if (filter.cause !== "全部" && !used[filter.cause]) filter.cause = "全部";
+    select.innerHTML = html;
+    select.value = filter.cause;
+    select.onchange = function(){ filter.cause = select.value; onChange(); };
+  }
 
   function bankFiltered(){
     return state.questions.filter(function(q){
@@ -2354,6 +2492,7 @@
       if (bankFilter.review === "due" && !isDueQ(q)) return false;
       if (bankFilter.review === "mastered" && isDueQ(q)) return false;
       if (bankFilter.kp !== "全部" && (q.knowledgePoints || []).indexOf(bankFilter.kp) < 0) return false;
+      if (bankFilter.cause && bankFilter.cause !== "全部" && (q.cause || "") !== bankFilter.cause) return false;
       return true;
     }).sort(function(a, b){ return (b.createdAt || 0) - (a.createdAt || 0); });
   }
@@ -2367,6 +2506,7 @@
       '<div class="q-body">' +
         '<div class="q-top"><span class="badge" style="background:' + subjectColor(q.subject) + '">' + esc(q.subject || "其他") + "</span>" +
         (q.source ? '<span class="q-source">📍 ' + esc(q.source) + "</span>" : "") +
+        (q.cause && causeInfo(q.cause) ? '<span class="q-cause" style="background:' + causeInfo(q.cause).color + '22;color:' + causeInfo(q.cause).color + '">' + causeInfo(q.cause).emoji + " " + esc(causeInfo(q.cause).label) + "</span>" : "") +
         (isDueQ(q) ? '<span class="q-status due">⏰ 待复习</span>' : '<span class="q-status mastered">✅ 已掌握</span>') + "</div>" +
         (shortTxt ? '<p class="q-text">' + esc(shortTxt) + "</p>" : "") +
         (kp ? '<div class="tags">' + kp + "</div>" : "") +
@@ -2392,6 +2532,7 @@
     renderSubjectPills($("#bankSubjectPills"), bankFilter, renderBankList);
     renderSourceSelect($("#bankSource"), bankFilter, renderBankList);
     renderKnowledgePointSelect($("#bankKP"), bankFilter, renderBankList);
+    renderCauseSelect($("#bankCause"), bankFilter, renderBankList);
     updateReviewBanner();
     renderBankList();
   }
@@ -2470,6 +2611,8 @@
     $("#editId").value = q.id;
     $("#editSubject").innerHTML = subjectOptionsHTML(q.subject || "其他");
     $("#editSubject").value = q.subject || "其他";
+    $("#editCause").innerHTML = causeOptionsHTML(q.cause || "");
+    $("#editCause").value = q.cause || "";
     $("#editSource").value = q.source || "";
     $("#editText").value = q.text || "";
     $("#editReason").value = q.errorReason || "";
@@ -2484,6 +2627,7 @@
     for (var i = 0; i < state.questions.length; i++) if (state.questions[i].id === id) q = state.questions[i];
     if (!q) return;
     q.subject = $("#editSubject").value || "其他";
+    q.cause = $("#editCause").value || "";
     q.source = $("#editSource").value.trim();
     q.text = $("#editText").value.trim();
     q.errorReason = $("#editReason").value.trim();
@@ -2973,8 +3117,10 @@
         }).then(function(r){
           var er = rcard.querySelector('[data-f="errorReason"]');
           var an = rcard.querySelector('[data-f="answer"]');
+          var cz = rcard.querySelector('[data-f="cause"]');
           if (er) er.value = r.errorReason || "";
           if (an) an.value = r.answer || "";
+          if (cz && r.cause) cz.value = r.cause;
           toast("已重新分析错因并生成答案解析，请检查", "ok");
         }).catch(function(err){
           toast("重新生成失败：" + (err && err.message ? err.message : err), "err");
@@ -3008,6 +3154,21 @@
     });
 
     $("#statsBody").addEventListener("click", function(e){
+      var bfBtn = e.target.closest("#backfillCauseBtn");
+      if (bfBtn) {
+        var oldTxt = bfBtn.textContent;
+        bfBtn.disabled = true;
+        backfillCauses(function(done, total){ bfBtn.textContent = "归类中 " + done + "/" + total + "…"; })
+          .then(function(n){
+            toast(n ? "已归类 " + n + " 道题" : "没有需要归类的题", "ok");
+            renderStatsList(); renderBank();
+          })
+          .catch(function(err){
+            toast(err && err.message === "NO_CONFIG" ? "请先在设置里配置 AI 接口" : "归类失败：" + (err && err.message ? err.message : err), "err");
+            bfBtn.disabled = false; bfBtn.textContent = oldTxt;
+          });
+        return;
+      }
       var kpRow = e.target.closest(".kp-row[data-kp]");
       if (kpRow) {
         bankFilter.kp = kpRow.dataset.kp;

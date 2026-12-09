@@ -80,7 +80,7 @@
   function switchProfile(id){
     state.currentProfileId = id;
     localStorage.setItem(CURRENT_KEY, id || "");
-    bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部" };
+    bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部", cause: "全部" };
     paperFilter = { subject: "全部", source: "全部", kp: "全部" };
     state.paperSelected = {};
     renderChip();
@@ -159,7 +159,7 @@
   // ---- 演示模式：一键生成一套带复习进度的示例数据 ----
   function buildDemoQuestions(profileId){
     var now = Date.now(), D = 86400000;
-    function mk(subject, src, text, kps, errText, answer, wrong, reviews, nextInDays, ageDays){
+    function mk(subject, src, text, kps, errText, answer, wrong, reviews, nextInDays, ageDays, cause){
       var created = now - ageDays * D;
       return ensureReviewFields({
         id: genId(), profileId: profileId, createdAt: created,
@@ -168,26 +168,27 @@
         wrongCount: wrong, reviewCount: reviews,
         lastWrongAt: now - ageDays * D,
         nextReviewAt: now + nextInDays * D,
-        ease: 2.5, interval: 1, reps: reviews
+        ease: 2.5, interval: 1, reps: reviews,
+        cause: cause || ""
       });
     }
     return [
       mk("数学", "第三单元测验", "计算：3/4 + 1/6 = ？", ["分数加减", "通分"],
-        "通分时只把分子相加，分母直接相加了", "通分到 12：9/12 + 2/12 = 11/12", 4, 0, -1, 2),
+        "通分时只把分子相加，分母直接相加了", "通分到 12：9/12 + 2/12 = 11/12", 4, 0, -1, 2, "concept"),
       mk("数学", "课后练习", "把下列分数通分并比较大小：2/3 和 5/8", ["通分", "分数比较"],
-        "没找到最小公倍数，通分后分母很大", "24 为公分母：16/24 与 15/24，所以 2/3 更大", 3, 0, -1, 3),
+        "没找到最小公倍数，通分后分母很大", "24 为公分母：16/24 与 15/24，所以 2/3 更大", 3, 0, -1, 3, "concept"),
       mk("数学", "单元测验", "解方程：2x + 5 = 17", ["一元一次方程"],
-        "移项时忘记变号", "2x = 12，x = 6", 1, 3, 6, 9),
+        "移项时忘记变号", "2x = 12，x = 6", 1, 3, 6, 9, "careless"),
       mk("数学", "期中试卷", "甲车每小时行 60 千米，3 小时后乙车出发追甲车，乙车每小时 90 千米，几小时追上？",
-        ["追及问题", "应用题"], "把速度差算成了速度和", "速度差 30 千米/时，甲车已领先 180 千米，180÷30 = 6 小时", 2, 0, -1, 5),
+        ["追及问题", "应用题"], "把速度差算成了速度和", "速度差 30 千米/时，甲车已领先 180 千米，180÷30 = 6 小时", 2, 0, -1, 5, "method"),
       mk("英语", "语法专项", "She ___ (go) to school yesterday.", ["一般过去时"],
-        "没有注意 yesterday 这个过去时间标志", "went", 2, 1, 0, 4),
+        "没有注意 yesterday 这个过去时间标志", "went", 2, 1, 0, 4, "reading"),
       mk("英语", "单词听写", "根据中文写单词：图书馆", ["单词拼写"],
-        "元音字母记混了", "library", 1, 2, 8, 12),
+        "元音字母记混了", "library", 1, 2, 8, 12, "memory"),
       mk("语文", "单元测验", "修改病句：通过这次活动，使我懂得了团结的重要性。", ["修改病句"],
-        "滥用介词导致句子缺少主语", "删去「通过」或「使」：这次活动使我懂得了团结的重要性。", 3, 0, -1, 6),
+        "滥用介词导致句子缺少主语", "删去「通过」或「使」：这次活动使我懂得了团结的重要性。", 3, 0, -1, 6, "concept"),
       mk("语文", "课文默写", "给多音字注音并组词：长", ["多音字"],
-        "没有区分不同读音的用法", "cháng（长短）/ zhǎng（长大）", 1, 1, 10, 14)
+        "没有区分不同读音的用法", "cháng（长短）/ zhǎng（长大）", 1, 1, 10, 14, "memory")
     ];
   }
   function loadDemo(){

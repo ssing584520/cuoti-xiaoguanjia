@@ -29,6 +29,9 @@ const prelude = `
   function esc(v){ return String(v == null ? "" : v); }
   function generateVariants(){ return Promise.resolve([]); }
   function toast(){}
+  var _CAUSE = {concept:{key:'concept',label:'概念不清',advice:'x'},careless:{key:'careless',label:'计算粗心',advice:'y'}};
+  function causeLabel(k){ return _CAUSE[k] ? _CAUSE[k].label : '未归类'; }
+  function causeInfo(k){ return _CAUSE[k] || null; }
 `;
 
 const factory = new Function("fnow", prelude + engine + "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, renderStatsList, masteryLevel, clampScore, srsNext, reviewStreak, dayKey, composeReport };");
@@ -56,9 +59,11 @@ function makeWith(questionsExpr) {
     "function renderSubjectPills(){}function $(sel){return {innerHTML:''};}function esc(v){return String(v==null?'':v);}" +
     "function generateVariants(){return Promise.resolve([]);}function toast(){}" +
     "function loadReviewLog(){return {};}function getDailyGoal(){return 5;}" +
+    "var _C={concept:{label:'概念不清',advice:'x'},careless:{label:'计算粗心',advice:'y'}};" +
+    "function causeLabel(k){return _C[k]?_C[k].label:'未归类';}function causeInfo(k){return _C[k]||null;}" +
     engine +
     "\n state.questions = (" + questionsExpr + ");" +
-    "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, reviewSchedule, renderStatsList, masteryLevel, clampScore, stateGetter: function(){ return state; }, kpSchedule };")(now, DAY);
+    "\n return { qMastery, kpAgg, subjectAgg, overview, weeklyInflow, reviewSchedule, renderStatsList, masteryLevel, clampScore, stateGetter: function(){ return state; }, kpSchedule, causeAgg };")(now, DAY);
 }
 
 // ---- 用例 ----
@@ -216,6 +221,21 @@ console.log("统计引擎测试\n");
   eq(e0.dueCount, 0, "未到期知识点 dueCount=0");
   ok(e0.nextAt > now, "未到期知识点 nextAt 在未来");
   eq(makeWith("[]").kpSchedule(now), [], "空数据日程为空");
+}
+
+// 14. 错因分布 causeAgg
+{
+  const A = makeWith("[" +
+    "{id:'1',subject:'数学',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow,lastWrongAt:fnow,cause:'concept'}," +
+    "{id:'2',subject:'数学',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow,lastWrongAt:fnow,cause:'concept'}," +
+    "{id:'3',subject:'英语',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow,lastWrongAt:fnow,cause:'careless'}," +
+    "{id:'4',subject:'英语',knowledgePoints:[],wrongCount:1,reviewCount:0,createdAt:fnow,lastWrongAt:fnow}]");
+  const c = A.causeAgg();
+  eq(c.map(e => e.key), ["concept", "careless", ""], "按数量降序，未归类排后");
+  eq(c[0].count, 2, "concept 2 道");
+  eq(c[0].label, "概念不清", "标签映射正确");
+  eq(c[2].label, "未归类", "空 cause 显示未归类");
+  eq(makeWith("[]").causeAgg(), [], "空数据错因分布为空");
 }
 
 console.log("\n通过 " + passed + "，失败 " + failed);

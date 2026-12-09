@@ -2,6 +2,35 @@
   var SUBJECT_EMOJI = {"语文":"📖","数学":"🔢","英语":"🔤","科学":"🔬","物理":"⚛️","化学":"🧪","生物":"🌱","历史":"🏛️","地理":"🌍","道德与法治":"⚖️","其他":"📌"};
   var SUBJECT_COLORS = {"语文":"#ff8fbf","数学":"#5aa9ff","英语":"#a78bfa","科学":"#5fd36f","物理":"#4a90e2","化学":"#ff9f43","生物":"#4caf7d","历史":"#c98a4b","地理":"#3fb8af","道德与法治":"#e0578a","其他":"#8a90a2"};
   var AVATARS = ["🦊","🐼","🐯","🐰","🐨","🐸","🐵","🦄","🐧","🐳","🦖","🐙","🐤","🌟"];
+  var ERROR_CAUSES = [
+    { key: "concept",  label: "概念不清", emoji: "🧠", color: "#5aa9ff", advice: "建议先把概念、定义讲透，再练习巩固。" },
+    { key: "method",   label: "思路方法", emoji: "🧩", color: "#a78bfa", advice: "多总结这类题的解题套路与步骤。" },
+    { key: "formula",  label: "公式法则", emoji: "📐", color: "#3fb8af", advice: "把公式/法则抄成小卡片，常看常默。" },
+    { key: "careless", label: "计算粗心", emoji: "✏️", color: "#ff9f43", advice: "提醒做完先检查，计算放慢一点。" },
+    { key: "reading",  label: "审题不清", emoji: "👀", color: "#ee5253", advice: "先圈关键词、读两遍题再动笔。" },
+    { key: "memory",   label: "记忆遗忘", emoji: "💤", color: "#8395a7", advice: "增加复习频率，用零碎时间回忆。" },
+    { key: "other",    label: "其他",     emoji: "❓", color: "#b2bec3", advice: "" }
+  ];
+  var CAUSE_KEYS = ERROR_CAUSES.map(function(c){ return c.key; });
+  var CAUSE_BY_KEY = {};
+  ERROR_CAUSES.forEach(function(c){ CAUSE_BY_KEY[c.key] = c; });
+  function causeInfo(key){ return CAUSE_BY_KEY[key] || null; }
+  function causeLabel(key){ var c = CAUSE_BY_KEY[key]; return c ? c.label : "未归类"; }
+  function normalizeCause(key){
+    key = String(key || "").trim();
+    if (!key) return "";
+    if (CAUSE_BY_KEY[key]) return key;
+    var lower = key.toLowerCase();
+    if (CAUSE_BY_KEY[lower]) return lower;
+    for (var i = 0; i < ERROR_CAUSES.length; i++){
+      var c = ERROR_CAUSES[i];
+      if (key.indexOf(c.label) >= 0 || c.label.indexOf(key) >= 0) return c.key;
+    }
+    for (var j = 0; j < CAUSE_KEYS.length; j++){
+      if (lower.indexOf(CAUSE_KEYS[j]) >= 0) return CAUSE_KEYS[j];
+    }
+    return "";
+  }
   var AI_KEY = "cuoti_ai_settings";
   var CURRENT_KEY = "cuoti_current_profile";
   var BACKUP_KEY = "cuoti_last_backup";
@@ -13,7 +42,7 @@
     newAvatar: AVATARS[0],
     paperSelected: {}
   };
-  var bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部" };
+  var bankFilter = { subject: "全部", source: "全部", kp: "全部", review: "全部", cause: "全部" };
   var paperFilter = { subject: "全部", source: "全部", kp: "全部" };
   var statsFilter = { subject: "全部" };
   var editor = { canvas: null, ctx: null, imgCanvas: null, boxes: [], drawing: false, start: null, current: null, figMode: false };
@@ -95,6 +124,7 @@
     if (typeof q.nextReviewAt !== "number") q.nextReviewAt = (typeof q.createdAt === "number" ? q.createdAt : Date.now());
     if (typeof q.reviewCount !== "number") q.reviewCount = 0;
     if (typeof q.lastWrongAt !== "number") q.lastWrongAt = (typeof q.createdAt === "number" ? q.createdAt : Date.now());
+    if (typeof q.cause !== "string") q.cause = "";
     return q;
   }
   function isDueQ(q){

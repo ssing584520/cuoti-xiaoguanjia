@@ -108,6 +108,22 @@
     arr.sort(function(a, b){ return a.mastery - b.mastery; });
     return arr;
   }
+  function causeAgg(){
+    var map = {};
+    statsBase().forEach(function(q){
+      var k = q.cause || "";
+      var e = map[k] || (map[k] = { key: k, count: 0 });
+      e.count += 1;
+    });
+    var arr = Object.keys(map).map(function(k){
+      var e = map[k];
+      e.label = e.key ? causeLabel(e.key) : "未归类";
+      e.info = e.key ? causeInfo(e.key) : null;
+      return e;
+    });
+    arr.sort(function(a, b){ return b.count - a.count; });
+    return arr;
+  }
   function overview(){
     var qs = statsBase();
     var due = 0, mastered = 0, sum = 0;
@@ -218,6 +234,11 @@
     lines.push("📚 各科目掌握度");
     if (f.subs.length) f.subs.forEach(function(s){ lines.push("· " + s.subject + " " + s.mastery + "% · " + s.count + "题"); });
     else lines.push("· 暂无数据");
+    if (f.topCause) {
+      lines.push("");
+      lines.push("🔎 主要错因");
+      lines.push("· " + f.topCause.label + "（" + f.topCause.count + " 道）" + (f.topCause.advice ? "——" + f.topCause.advice : ""));
+    }
     lines.push("");
     lines.push("🗓️ 还有 " + f.due + " 道错题待复习。");
     lines.push("");
@@ -236,6 +257,7 @@
     }
     var ov = overview();
     var p = currentProfile();
+    var topC = causeAgg().filter(function(e){ return e.key; })[0];
     return composeReport({
       name: p ? p.name : "孩子",
       date: dayKey(now),
@@ -244,7 +266,8 @@
       weekDays: weekDays, weekDone: weekDone,
       weak: kpAgg().filter(function(e){ return e.level !== "good"; }).slice(0, 5),
       subs: subjectAgg(),
-      due: ov.due
+      due: ov.due,
+      topCause: topC ? { label: topC.label, count: topC.count, advice: topC.info ? topC.info.advice : "" } : null
     });
   }
   function renderStats(){
@@ -288,6 +311,25 @@
         '<div class="bar"><i style="width:' + e.mastery + '%;background:' + subjectColor(e.subject) + '"></i></div></div>';
     }).join("");
     html += statsPanel("📚 各科目掌握度", subInner);
+
+    var causes = causeAgg();
+    if (causes.length) {
+      var tot2 = causes.reduce(function(s, e){ return s + e.count; }, 0) || 1;
+      var unclassified = causes.reduce(function(s, e){ return s + (e.key ? 0 : e.count); }, 0);
+      var top = causes.filter(function(e){ return e.key; })[0];
+      var causeBars = causes.map(function(e){
+        var c = e.info ? e.info.color : "#b2bec3";
+        var em = e.info ? e.info.emoji : "❔";
+        return '<div style="margin-bottom:10px">' +
+          '<div style="display:flex;justify-content:space-between;font-weight:800;font-size:13px;margin-bottom:5px">' +
+            "<span>" + em + " " + esc(e.label) + "</span>" +
+            "<span>" + Math.round(e.count / tot2 * 100) + "% · " + e.count + "题</span></div>" +
+          '<div class="bar"><i style="width:' + Math.round(e.count / tot2 * 100) + "%;background:" + c + '"></i></div></div>';
+      }).join("");
+      var insight = top ? '<p class="hint" style="margin:10px 0 0">💡 最常见错因：<b>' + esc(top.label) + "</b>（" + top.count + " 道）。" + esc(top.info.advice || "") + "</p>" : "";
+      var backfill = unclassified ? '<button class="mini-btn" id="backfillCauseBtn" style="margin-top:10px">🤖 归类未标注的 ' + unclassified + " 道题</button>" : "";
+      html += statsPanel("🔎 错因分布", causeBars + insight + backfill);
+    }
 
     var good = 0, mid = 0, weak = 0;
     kps.forEach(function(e){ if (e.level === "good") good++; else if (e.level === "mid") mid++; else weak++; });

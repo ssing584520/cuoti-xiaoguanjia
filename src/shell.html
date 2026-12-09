@@ -153,6 +153,7 @@
   .q-body{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
   .q-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .q-source{font-size:11px;color:#6b7190;background:#f1f3f9;border-radius:8px;padding:2px 8px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+  .q-cause{font-size:11px;border-radius:999px;padding:2px 9px;font-weight:800;white-space:nowrap}
   .q-text{margin:0;font-size:13px;line-height:1.5;color:#3c4250;white-space:pre-wrap;word-break:break-word}
   .tags{display:flex;flex-wrap:wrap;gap:6px}
   .tag{font-size:11px;background:#eef4ff;border:1.5px solid #c7d7ff;color:#3f5dbd;border-radius:8px;padding:2px 8px;font-weight:700}
@@ -451,6 +452,7 @@
       <div class="filter-row">
         <select id="bankSource" class="grow"></select>
         <select id="bankKP" class="grow"></select>
+        <select id="bankCause" class="grow"></select>
       </div>
     </div>
     <div id="bankList"></div>
@@ -597,8 +599,9 @@
     <div class="edit-thumb" id="editThumb"></div>
     <div class="grid2">
       <label class="field"><span>科目</span><select id="editSubject"></select></label>
-      <label class="field"><span>来源</span><input id="editSource" list="sourceOptions" placeholder="如：期中试卷"></label>
+      <label class="field"><span>错因类别</span><select id="editCause"></select></label>
     </div>
+    <label class="field" style="margin-top:10px"><span>来源</span><input id="editSource" list="sourceOptions" placeholder="如：期中试卷"></label>
     <label class="field" style="margin-top:10px"><span>题目文字</span><textarea id="editText" rows="3"></textarea></label>
     <label class="field" style="margin-top:10px"><span>错因分析</span><textarea id="editReason" rows="2"></textarea></label>
     <label class="field" style="margin-top:10px"><span>知识点（用逗号分隔）</span><input id="editKP" placeholder="如：分数加减，通分"></label>

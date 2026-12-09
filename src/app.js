@@ -113,8 +113,10 @@
         }).then(function(r){
           var er = rcard.querySelector('[data-f="errorReason"]');
           var an = rcard.querySelector('[data-f="answer"]');
+          var cz = rcard.querySelector('[data-f="cause"]');
           if (er) er.value = r.errorReason || "";
           if (an) an.value = r.answer || "";
+          if (cz && r.cause) cz.value = r.cause;
           toast("已重新分析错因并生成答案解析，请检查", "ok");
         }).catch(function(err){
           toast("重新生成失败：" + (err && err.message ? err.message : err), "err");
@@ -148,6 +150,21 @@
     });
 
     $("#statsBody").addEventListener("click", function(e){
+      var bfBtn = e.target.closest("#backfillCauseBtn");
+      if (bfBtn) {
+        var oldTxt = bfBtn.textContent;
+        bfBtn.disabled = true;
+        backfillCauses(function(done, total){ bfBtn.textContent = "归类中 " + done + "/" + total + "…"; })
+          .then(function(n){
+            toast(n ? "已归类 " + n + " 道题" : "没有需要归类的题", "ok");
+            renderStatsList(); renderBank();
+          })
+          .catch(function(err){
+            toast(err && err.message === "NO_CONFIG" ? "请先在设置里配置 AI 接口" : "归类失败：" + (err && err.message ? err.message : err), "err");
+            bfBtn.disabled = false; bfBtn.textContent = oldTxt;
+          });
+        return;
+      }
       var kpRow = e.target.closest(".kp-row[data-kp]");
       if (kpRow) {
         bankFilter.kp = kpRow.dataset.kp;

@@ -84,6 +84,26 @@
     select.value = filter.source;
     select.onchange = function(){ filter.source = select.value; onChange(); };
   }
+  function causeOptionsHTML(selected){
+    var html = '<option value="">未归类</option>';
+    html += ERROR_CAUSES.map(function(c){
+      return '<option value="' + c.key + '"' + (c.key === selected ? " selected" : "") + ">" + c.emoji + " " + c.label + "</option>";
+    }).join("");
+    return html;
+  }
+  function renderCauseSelect(select, filter, onChange){
+    if (!select) return;
+    var used = {};
+    state.questions.forEach(function(q){ if (q.cause) used[q.cause] = 1; });
+    var html = '<option value="全部">全部错因</option>';
+    html += ERROR_CAUSES.filter(function(c){ return used[c.key]; }).map(function(c){
+      return '<option value="' + c.key + '"' + (c.key === filter.cause ? " selected" : "") + ">" + c.emoji + " " + c.label + "</option>";
+    }).join("");
+    if (filter.cause !== "全部" && !used[filter.cause]) filter.cause = "全部";
+    select.innerHTML = html;
+    select.value = filter.cause;
+    select.onchange = function(){ filter.cause = select.value; onChange(); };
+  }
 
   function bankFiltered(){
     return state.questions.filter(function(q){
@@ -92,6 +112,7 @@
       if (bankFilter.review === "due" && !isDueQ(q)) return false;
       if (bankFilter.review === "mastered" && isDueQ(q)) return false;
       if (bankFilter.kp !== "全部" && (q.knowledgePoints || []).indexOf(bankFilter.kp) < 0) return false;
+      if (bankFilter.cause && bankFilter.cause !== "全部" && (q.cause || "") !== bankFilter.cause) return false;
       return true;
     }).sort(function(a, b){ return (b.createdAt || 0) - (a.createdAt || 0); });
   }
@@ -105,6 +126,7 @@
       '<div class="q-body">' +
         '<div class="q-top"><span class="badge" style="background:' + subjectColor(q.subject) + '">' + esc(q.subject || "其他") + "</span>" +
         (q.source ? '<span class="q-source">📍 ' + esc(q.source) + "</span>" : "") +
+        (q.cause && causeInfo(q.cause) ? '<span class="q-cause" style="background:' + causeInfo(q.cause).color + '22;color:' + causeInfo(q.cause).color + '">' + causeInfo(q.cause).emoji + " " + esc(causeInfo(q.cause).label) + "</span>" : "") +
         (isDueQ(q) ? '<span class="q-status due">⏰ 待复习</span>' : '<span class="q-status mastered">✅ 已掌握</span>') + "</div>" +
         (shortTxt ? '<p class="q-text">' + esc(shortTxt) + "</p>" : "") +
         (kp ? '<div class="tags">' + kp + "</div>" : "") +
@@ -130,6 +152,7 @@
     renderSubjectPills($("#bankSubjectPills"), bankFilter, renderBankList);
     renderSourceSelect($("#bankSource"), bankFilter, renderBankList);
     renderKnowledgePointSelect($("#bankKP"), bankFilter, renderBankList);
+    renderCauseSelect($("#bankCause"), bankFilter, renderBankList);
     updateReviewBanner();
     renderBankList();
   }
@@ -208,6 +231,8 @@
     $("#editId").value = q.id;
     $("#editSubject").innerHTML = subjectOptionsHTML(q.subject || "其他");
     $("#editSubject").value = q.subject || "其他";
+    $("#editCause").innerHTML = causeOptionsHTML(q.cause || "");
+    $("#editCause").value = q.cause || "";
     $("#editSource").value = q.source || "";
     $("#editText").value = q.text || "";
     $("#editReason").value = q.errorReason || "";
@@ -222,6 +247,7 @@
     for (var i = 0; i < state.questions.length; i++) if (state.questions[i].id === id) q = state.questions[i];
     if (!q) return;
     q.subject = $("#editSubject").value || "其他";
+    q.cause = $("#editCause").value || "";
     q.source = $("#editSource").value.trim();
     q.text = $("#editText").value.trim();
     q.errorReason = $("#editReason").value.trim();
