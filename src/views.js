@@ -582,7 +582,41 @@
     }).then(function(){ btn.disabled = false; });
   }
 
-  var redoQueue = [], redoIndex = 0, redoRevealed = false;
+  var kpNoteKp = "";
+  function openKPNote(kp){
+    kp = String(kp || "").trim();
+    if (!kp) return;
+    kpNoteKp = kp;
+    $("#kpNoteKp").textContent = kp;
+    openModal("#kpNoteModal");
+    loadKPNote(kp, false);
+  }
+  function loadKPNote(kp, force){
+    var body = $("#kpNoteBody");
+    var cached = force ? null : getKPNote(kp);
+    if (cached){
+      body.innerHTML = '<div class="kpnote-text">' + esc(cached.text) + "</div>";
+      return;
+    }
+    if (!hasAIConfig(getAIConfig())){
+      body.innerHTML = '<p class="err-note">还没有配置 AI 接口，暂时无法生成讲解。请先在设置里添加一个 AI 接口。</p>';
+      return;
+    }
+    body.innerHTML = '<div class="qa-empty" style="display:flex;align-items:center;gap:10px;justify-content:center"><span class="spinner"></span>正在生成讲解…</div>';
+    var samples = state.questions.filter(function(q){
+      return q.text && (q.knowledgePoints || []).indexOf(kp) >= 0;
+    }).map(function(q){ return q.text; });
+    explainKP(kp, samples).then(function(text){
+      if (kpNoteKp !== kp) return;
+      saveKPNote(kp, text);
+      body.innerHTML = '<div class="kpnote-text">' + esc(text) + "</div>";
+    }).catch(function(err){
+      if (kpNoteKp !== kp) return;
+      body.innerHTML = '<p class="err-note">生成失败：' + esc(err && err.message ? err.message : String(err)) + "</p>";
+    });
+  }
+
+  var redoQueue = [], redoIndex = 0, redoRevealed = false, redoKp = "";
   function startRedo(kp){
     var qs = kp
       ? statsBase().filter(function(q){ return isDueQ(q) && (q.knowledgePoints || []).indexOf(kp) >= 0; })
@@ -591,6 +625,7 @@
     redoQueue = qs.map(function(q){ return q.id; });
     redoIndex = 0;
     redoRevealed = false;
+    redoKp = kp || "";
     renderRedo();
     openModal("#redoModal");
   }
@@ -598,7 +633,14 @@
     var body = $("#redoBody");
     if (redoIndex >= redoQueue.length) {
       $("#redoHead").textContent = "";
-      body.innerHTML = '<div class="qa-empty">这一轮重做完成，真棒！🎉</div>';
+      var src = detectSource();
+      var done = '<div class="qa-empty">这一轮重做完成，真棒！🎉</div>';
+      if (src) {
+        done += '<p class="modal-note" style="text-align:center;margin-top:6px">要不要再来几道同类题，测测是不是真的会了？</p>' +
+          '<div class="modal-actions" style="justify-content:center"><button class="btn btn-green" id="redoDetect">✏️ 出题检测一下</button></div>';
+      }
+      body.innerHTML = done;
+      if (src) $("#redoDetect").onclick = startDetection;
       return;
     }
     var q = findQuestion(redoQueue[redoIndex]);
@@ -638,4 +680,53 @@
       renderBank();
       renderStatsList();
     });
+  }
+
+  // 复习完成后的「出题检测」：挑一道有文字的题，用 AI 出几道同类题当场检测
+  function detectSource(){
+    for (var i = 0; i < redoQueue.length; i++){
+      var q = findQuestion(redoQueue[i]);
+      if (q && q.text) return q;
+    }
+    return null;
+  }
+  function startDetection(){
+    var src = detectSource();
+    if (!src) return;
+    if (!hasAIConfig(getAIConfig())) { toast("请先在设置里配置 AI 接口", "err"); openModal("#settingsModal"); return; }
+    $("#redoHead").textContent = "出题检测";
+    var body = $("#redoBody");
+    body.innerHTML = '<div class="qa-empty" style="display:flex;align-items:center;gap:10px;justify-content:center"><span class="spinner"></span>正在生成同类题…</div>';
+    generateVariants(src, 3).then(function(list){
+      renderDetection(list);
+    }).catch(function(err){
+      body.innerHTML = '<p class="err-note">生成失败：' + esc(err && err.message ? err.message : String(err)) + "</p>" +
+        '<div class="modal-actions"><button class="btn" id="redoDetectBack">返回</button></div>';
+      $("#redoDetectBack").onclick = function(){ renderRedo(); };
+    });
+  }
+  function renderDetection(list){
+    $("#redoHead").textContent = list.length + " 道检测题";
+    var body = $("#redoBody");
+    var html = '<p class="modal-note" style="margin-top:0">先独立做一做，再点「看答案」核对。加油！</p>';
+    html += list.map(function(v, i){
+      return '<div class="detect-item">' +
+        '<div class="detect-q"><b>第 ' + (i + 1) + " 题　</b>" + esc(v.question) + "</div>" +
+        '<button class="mini-btn" data-detect-ans="' + i + '">👀 看答案</button>' +
+        '<div class="detect-a hidden">' + esc(v.answer || "（暂无答案）") + "</div></div>";
+    }).join("");
+    html += '<div class="modal-actions">' +
+      (redoKp ? '<button class="btn" id="redoDetectAgain">🔁 再复习一轮</button>' : "") +
+      '<button class="btn btn-green" id="redoDetectDone">完成</button></div>';
+    body.innerHTML = html;
+    body.querySelectorAll("[data-detect-ans]").forEach(function(b){
+      b.onclick = function(){
+        var a = b.parentNode.querySelector(".detect-a");
+        var hidden = a.classList.toggle("hidden");
+        b.textContent = hidden ? "👀 看答案" : "🙈 收起答案";
+      };
+    });
+    $("#redoDetectDone").onclick = function(){ closeModal("#redoModal"); };
+    var again = $("#redoDetectAgain");
+    if (again) again.onclick = function(){ startRedo(redoKp); };
   }

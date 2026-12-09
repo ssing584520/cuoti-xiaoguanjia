@@ -315,6 +315,11 @@
   .attack-txt .t{font-weight:800;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .variant-out{margin-top:8px}
   .variant-out .vo-item{padding:9px 12px;background:#fbfdff;border:1px dashed #b9d3f5;border-radius:8px;margin-top:6px;font-size:13.5px;line-height:1.7}
+  .kpnote-text{white-space:pre-wrap;line-height:1.8;font-size:14px;max-height:56vh;overflow:auto}
+  .detect-item{border-bottom:1px dashed #e3e6ee;padding:10px 2px}
+  .detect-item:last-child{border-bottom:none}
+  .detect-q{font-size:14px;line-height:1.7;margin-bottom:6px}
+  .detect-a{margin-top:8px;padding:9px 12px;background:#f0fbf3;border:1px dashed #a9dcb8;border-radius:8px;font-size:13.5px;line-height:1.7;color:#1b7f3b;white-space:pre-wrap}
 
   @media print{
     body > *:not(.paper-preview){display:none!important}
@@ -633,6 +638,18 @@
   </div>
 </div>
 
+<div class="modal-backdrop" id="kpNoteModal">
+  <div class="modal">
+    <div class="modal-head"><h3>📖 知识点讲解</h3><button class="icon-btn" data-close style="width:36px;height:36px;font-size:15px">✕</button></div>
+    <p class="hint" id="kpNoteKp" style="margin:0 0 10px"></p>
+    <div id="kpNoteBody"></div>
+    <div class="modal-actions">
+      <button class="btn" data-close>关闭</button>
+      <button class="btn btn-green" id="kpNoteRegen">🔄 重新生成</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="reportModal">
   <div class="modal">
     <div class="modal-head"><h3>📝 本周学习报告</h3><button class="icon-btn" data-close style="width:36px;height:36px;font-size:15px">✕</button></div>
@@ -915,6 +932,28 @@
   }
   function snoozeBackupReminder(){
     try { localStorage.setItem(BACKUP_SNOOZE_KEY, String(Date.now())); } catch (e){}
+  }
+
+  // 知识点讲解缓存：{ "知识点": { text, at } }，存本地省得重复调用 AI
+  var KP_NOTES_KEY = "cuoti_kp_notes";
+  function loadKPNotes(){
+    try { return JSON.parse(localStorage.getItem(KP_NOTES_KEY) || "{}") || {}; }
+    catch (e){ return {}; }
+  }
+  function getKPNote(kp){
+    var e = loadKPNotes()[kp];
+    return e && e.text ? e : null;
+  }
+  function saveKPNote(kp, text){
+    var m = loadKPNotes();
+    m[kp] = { text: text, at: Date.now() };
+    var keys = Object.keys(m);
+    while (keys.length > 200){
+      keys.sort(function(a, b){ return (m[a].at || 0) - (m[b].at || 0); });
+      delete m[keys.shift()];
+    }
+    try { localStorage.setItem(KP_NOTES_KEY, JSON.stringify(m)); } catch (e){}
+    return m;
   }
   function renderBackupBanner(){
     var el = $("#backupBanner");
@@ -1558,6 +1597,21 @@
     });
     messages.push({ role: "user", content: question });
     return callAIChat(messages, { maxTokens: 1500, temperature: 0.3 }).then(extractAIContent);
+  }
+
+  var KP_NOTE_SYSTEM = "你是一位善于启发的中小学老师。请针对一个知识点给学生讲清楚：1) 它是什么（用生活化的例子或图示化的说法）；2) 核心方法或公式；3) 最常见的易错点；4) 一个记忆小技巧。语言通俗、分点、简明，总字数控制在 300 字以内。不要输出 Markdown 代码块。";
+  function explainKP(kp, sampleTexts){
+    kp = String(kp || "").trim();
+    var ctx = "知识点：" + kp + "\n";
+    if (sampleTexts && sampleTexts.length){
+      ctx += "\n学生最近错过的相关题目（可参考其考法与难度）：\n" +
+        sampleTexts.slice(0, 3).map(function(t, i){ return (i + 1) + ". " + String(t).slice(0, 120); }).join("\n");
+    }
+    ctx += "\n请给这个知识点做一段讲解。";
+    return callAIChat([
+      { role: "system", content: KP_NOTE_SYSTEM },
+      { role: "user", content: ctx }
+    ], { maxTokens: 1000, temperature: 0.3 }).then(extractAIContent);
   }
 
   function renderAIUsage(){
@@ -2304,6 +2358,7 @@
           '<div class="kp-name">' + esc(e.kp) + levelTag(e.mastery) + "</div>" +
           '<div class="kp-bar"><div class="bar"><i style="width:' + e.mastery + '%;background:' + masteryColor(e.mastery) + '"></i></div></div>' +
           '<div class="kp-metrics">错' + e.count + "题 · 错" + e.wrong + "次</div>" +
+          '<button class="mini-btn" data-kp-note="' + esc(e.kp) + '">📖 讲解</button>' +
         "</div>";
       }).join("") : '<p class="hint" style="margin:0">太棒了，暂时没有薄弱知识点！</p>';
 
@@ -2366,6 +2421,7 @@
         return '<div class="kp-row" style="cursor:default">' +
           '<div class="kp-name">' + esc(e.kp) + levelTag(e.mastery) + "</div>" +
           '<div class="kp-metrics">' + e.dueCount + " 道待复习 · 共 " + e.total + " 题</div>" +
+          '<button class="mini-btn" data-kp-note="' + esc(e.kp) + '">📖 讲解</button>' +
           '<button class="mini-btn ok" data-review-kp="' + esc(e.kp) + '">开始复习</button>' +
         "</div>";
       }).join("") : '<p class="hint" style="margin:0">今天没有到期的知识点，继续保持！</p>';
@@ -2999,7 +3055,41 @@
     }).then(function(){ btn.disabled = false; });
   }
 
-  var redoQueue = [], redoIndex = 0, redoRevealed = false;
+  var kpNoteKp = "";
+  function openKPNote(kp){
+    kp = String(kp || "").trim();
+    if (!kp) return;
+    kpNoteKp = kp;
+    $("#kpNoteKp").textContent = kp;
+    openModal("#kpNoteModal");
+    loadKPNote(kp, false);
+  }
+  function loadKPNote(kp, force){
+    var body = $("#kpNoteBody");
+    var cached = force ? null : getKPNote(kp);
+    if (cached){
+      body.innerHTML = '<div class="kpnote-text">' + esc(cached.text) + "</div>";
+      return;
+    }
+    if (!hasAIConfig(getAIConfig())){
+      body.innerHTML = '<p class="err-note">还没有配置 AI 接口，暂时无法生成讲解。请先在设置里添加一个 AI 接口。</p>';
+      return;
+    }
+    body.innerHTML = '<div class="qa-empty" style="display:flex;align-items:center;gap:10px;justify-content:center"><span class="spinner"></span>正在生成讲解…</div>';
+    var samples = state.questions.filter(function(q){
+      return q.text && (q.knowledgePoints || []).indexOf(kp) >= 0;
+    }).map(function(q){ return q.text; });
+    explainKP(kp, samples).then(function(text){
+      if (kpNoteKp !== kp) return;
+      saveKPNote(kp, text);
+      body.innerHTML = '<div class="kpnote-text">' + esc(text) + "</div>";
+    }).catch(function(err){
+      if (kpNoteKp !== kp) return;
+      body.innerHTML = '<p class="err-note">生成失败：' + esc(err && err.message ? err.message : String(err)) + "</p>";
+    });
+  }
+
+  var redoQueue = [], redoIndex = 0, redoRevealed = false, redoKp = "";
   function startRedo(kp){
     var qs = kp
       ? statsBase().filter(function(q){ return isDueQ(q) && (q.knowledgePoints || []).indexOf(kp) >= 0; })
@@ -3008,6 +3098,7 @@
     redoQueue = qs.map(function(q){ return q.id; });
     redoIndex = 0;
     redoRevealed = false;
+    redoKp = kp || "";
     renderRedo();
     openModal("#redoModal");
   }
@@ -3015,7 +3106,14 @@
     var body = $("#redoBody");
     if (redoIndex >= redoQueue.length) {
       $("#redoHead").textContent = "";
-      body.innerHTML = '<div class="qa-empty">这一轮重做完成，真棒！🎉</div>';
+      var src = detectSource();
+      var done = '<div class="qa-empty">这一轮重做完成，真棒！🎉</div>';
+      if (src) {
+        done += '<p class="modal-note" style="text-align:center;margin-top:6px">要不要再来几道同类题，测测是不是真的会了？</p>' +
+          '<div class="modal-actions" style="justify-content:center"><button class="btn btn-green" id="redoDetect">✏️ 出题检测一下</button></div>';
+      }
+      body.innerHTML = done;
+      if (src) $("#redoDetect").onclick = startDetection;
       return;
     }
     var q = findQuestion(redoQueue[redoIndex]);
@@ -3055,6 +3153,55 @@
       renderBank();
       renderStatsList();
     });
+  }
+
+  // 复习完成后的「出题检测」：挑一道有文字的题，用 AI 出几道同类题当场检测
+  function detectSource(){
+    for (var i = 0; i < redoQueue.length; i++){
+      var q = findQuestion(redoQueue[i]);
+      if (q && q.text) return q;
+    }
+    return null;
+  }
+  function startDetection(){
+    var src = detectSource();
+    if (!src) return;
+    if (!hasAIConfig(getAIConfig())) { toast("请先在设置里配置 AI 接口", "err"); openModal("#settingsModal"); return; }
+    $("#redoHead").textContent = "出题检测";
+    var body = $("#redoBody");
+    body.innerHTML = '<div class="qa-empty" style="display:flex;align-items:center;gap:10px;justify-content:center"><span class="spinner"></span>正在生成同类题…</div>';
+    generateVariants(src, 3).then(function(list){
+      renderDetection(list);
+    }).catch(function(err){
+      body.innerHTML = '<p class="err-note">生成失败：' + esc(err && err.message ? err.message : String(err)) + "</p>" +
+        '<div class="modal-actions"><button class="btn" id="redoDetectBack">返回</button></div>';
+      $("#redoDetectBack").onclick = function(){ renderRedo(); };
+    });
+  }
+  function renderDetection(list){
+    $("#redoHead").textContent = list.length + " 道检测题";
+    var body = $("#redoBody");
+    var html = '<p class="modal-note" style="margin-top:0">先独立做一做，再点「看答案」核对。加油！</p>';
+    html += list.map(function(v, i){
+      return '<div class="detect-item">' +
+        '<div class="detect-q"><b>第 ' + (i + 1) + " 题　</b>" + esc(v.question) + "</div>" +
+        '<button class="mini-btn" data-detect-ans="' + i + '">👀 看答案</button>' +
+        '<div class="detect-a hidden">' + esc(v.answer || "（暂无答案）") + "</div></div>";
+    }).join("");
+    html += '<div class="modal-actions">' +
+      (redoKp ? '<button class="btn" id="redoDetectAgain">🔁 再复习一轮</button>' : "") +
+      '<button class="btn btn-green" id="redoDetectDone">完成</button></div>';
+    body.innerHTML = html;
+    body.querySelectorAll("[data-detect-ans]").forEach(function(b){
+      b.onclick = function(){
+        var a = b.parentNode.querySelector(".detect-a");
+        var hidden = a.classList.toggle("hidden");
+        b.textContent = hidden ? "👀 看答案" : "🙈 收起答案";
+      };
+    });
+    $("#redoDetectDone").onclick = function(){ closeModal("#redoModal"); };
+    var again = $("#redoDetectAgain");
+    if (again) again.onclick = function(){ startRedo(redoKp); };
   }
 
   function switchView(name){
@@ -3228,6 +3375,8 @@
           });
         return;
       }
+      var noteBtn = e.target.closest("[data-kp-note]");
+      if (noteBtn) { openKPNote(noteBtn.dataset.kpNote); return; }
       var kpRow = e.target.closest(".kp-row[data-kp]");
       if (kpRow) {
         bankFilter.kp = kpRow.dataset.kp;
@@ -3334,6 +3483,7 @@
 
     $("#saveEditBtn").onclick = saveEdit;
     $("#followupSendBtn").onclick = sendFollowup;
+    $("#kpNoteRegen").onclick = function(){ loadKPNote(kpNoteKp, true); };
 
     $("#reportCopyBtn").onclick = function(){
       var txt = $("#reportText").value;

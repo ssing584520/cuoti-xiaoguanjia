@@ -406,6 +406,21 @@
     return callAIChat(messages, { maxTokens: 1500, temperature: 0.3 }).then(extractAIContent);
   }
 
+  var KP_NOTE_SYSTEM = "你是一位善于启发的中小学老师。请针对一个知识点给学生讲清楚：1) 它是什么（用生活化的例子或图示化的说法）；2) 核心方法或公式；3) 最常见的易错点；4) 一个记忆小技巧。语言通俗、分点、简明，总字数控制在 300 字以内。不要输出 Markdown 代码块。";
+  function explainKP(kp, sampleTexts){
+    kp = String(kp || "").trim();
+    var ctx = "知识点：" + kp + "\n";
+    if (sampleTexts && sampleTexts.length){
+      ctx += "\n学生最近错过的相关题目（可参考其考法与难度）：\n" +
+        sampleTexts.slice(0, 3).map(function(t, i){ return (i + 1) + ". " + String(t).slice(0, 120); }).join("\n");
+    }
+    ctx += "\n请给这个知识点做一段讲解。";
+    return callAIChat([
+      { role: "system", content: KP_NOTE_SYSTEM },
+      { role: "user", content: ctx }
+    ], { maxTokens: 1000, temperature: 0.3 }).then(extractAIContent);
+  }
+
   function renderAIUsage(){
     var box = $("#aiUsageBox");
     if (!box) return;

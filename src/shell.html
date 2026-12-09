@@ -314,6 +314,11 @@
   .attack-txt .t{font-weight:800;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .variant-out{margin-top:8px}
   .variant-out .vo-item{padding:9px 12px;background:#fbfdff;border:1px dashed #b9d3f5;border-radius:8px;margin-top:6px;font-size:13.5px;line-height:1.7}
+  .kpnote-text{white-space:pre-wrap;line-height:1.8;font-size:14px;max-height:56vh;overflow:auto}
+  .detect-item{border-bottom:1px dashed #e3e6ee;padding:10px 2px}
+  .detect-item:last-child{border-bottom:none}
+  .detect-q{font-size:14px;line-height:1.7;margin-bottom:6px}
+  .detect-a{margin-top:8px;padding:9px 12px;background:#f0fbf3;border:1px dashed #a9dcb8;border-radius:8px;font-size:13.5px;line-height:1.7;color:#1b7f3b;white-space:pre-wrap}
 
   @media print{
     body > *:not(.paper-preview){display:none!important}
@@ -629,6 +634,18 @@
     </div>
     <p class="modal-note" style="margin-top:0">先自己重做一遍，再看答案并自评掌握程度。自评结果会决定「下次复习时间」。</p>
     <div id="redoBody"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="kpNoteModal">
+  <div class="modal">
+    <div class="modal-head"><h3>📖 知识点讲解</h3><button class="icon-btn" data-close style="width:36px;height:36px;font-size:15px">✕</button></div>
+    <p class="hint" id="kpNoteKp" style="margin:0 0 10px"></p>
+    <div id="kpNoteBody"></div>
+    <div class="modal-actions">
+      <button class="btn" data-close>关闭</button>
+      <button class="btn btn-green" id="kpNoteRegen">🔄 重新生成</button>
+    </div>
   </div>
 </div>
 

@@ -263,6 +263,28 @@
   function snoozeBackupReminder(){
     try { localStorage.setItem(BACKUP_SNOOZE_KEY, String(Date.now())); } catch (e){}
   }
+
+  // 知识点讲解缓存：{ "知识点": { text, at } }，存本地省得重复调用 AI
+  var KP_NOTES_KEY = "cuoti_kp_notes";
+  function loadKPNotes(){
+    try { return JSON.parse(localStorage.getItem(KP_NOTES_KEY) || "{}") || {}; }
+    catch (e){ return {}; }
+  }
+  function getKPNote(kp){
+    var e = loadKPNotes()[kp];
+    return e && e.text ? e : null;
+  }
+  function saveKPNote(kp, text){
+    var m = loadKPNotes();
+    m[kp] = { text: text, at: Date.now() };
+    var keys = Object.keys(m);
+    while (keys.length > 200){
+      keys.sort(function(a, b){ return (m[a].at || 0) - (m[b].at || 0); });
+      delete m[keys.shift()];
+    }
+    try { localStorage.setItem(KP_NOTES_KEY, JSON.stringify(m)); } catch (e){}
+    return m;
+  }
   function renderBackupBanner(){
     var el = $("#backupBanner");
     if (!el) return;

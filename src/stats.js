@@ -316,6 +316,7 @@
           '<div class="kp-name">' + esc(e.kp) + levelTag(e.mastery) + "</div>" +
           '<div class="kp-bar"><div class="bar"><i style="width:' + e.mastery + '%;background:' + masteryColor(e.mastery) + '"></i></div></div>' +
           '<div class="kp-metrics">错' + e.count + "题 · 错" + e.wrong + "次</div>" +
+          '<button class="mini-btn" data-kp-note="' + esc(e.kp) + '">📖 讲解</button>' +
         "</div>";
       }).join("") : '<p class="hint" style="margin:0">太棒了，暂时没有薄弱知识点！</p>';
 
@@ -378,6 +379,7 @@
         return '<div class="kp-row" style="cursor:default">' +
           '<div class="kp-name">' + esc(e.kp) + levelTag(e.mastery) + "</div>" +
           '<div class="kp-metrics">' + e.dueCount + " 道待复习 · 共 " + e.total + " 题</div>" +
+          '<button class="mini-btn" data-kp-note="' + esc(e.kp) + '">📖 讲解</button>' +
           '<button class="mini-btn ok" data-review-kp="' + esc(e.kp) + '">开始复习</button>' +
         "</div>";
       }).join("") : '<p class="hint" style="margin:0">今天没有到期的知识点，继续保持！</p>';

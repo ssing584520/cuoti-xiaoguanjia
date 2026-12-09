@@ -169,6 +169,8 @@
           });
         return;
       }
+      var noteBtn = e.target.closest("[data-kp-note]");
+      if (noteBtn) { openKPNote(noteBtn.dataset.kpNote); return; }
       var kpRow = e.target.closest(".kp-row[data-kp]");
       if (kpRow) {
         bankFilter.kp = kpRow.dataset.kp;
@@ -275,6 +277,7 @@
 
     $("#saveEditBtn").onclick = saveEdit;
     $("#followupSendBtn").onclick = sendFollowup;
+    $("#kpNoteRegen").onclick = function(){ loadKPNote(kpNoteKp, true); };
 
     $("#reportCopyBtn").onclick = function(){
       var txt = $("#reportText").value;
