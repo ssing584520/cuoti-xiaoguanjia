@@ -236,8 +236,23 @@
       else if (ed) editAiForm(ed.dataset.aiEdit);
       else if (del) deleteAIConfig(del.dataset.aiDel);
     });
-    $("#exportBtn").onclick = exportData;
-    $("#backupBannerExport").onclick = exportData;
+    $("#exportFullBtn").onclick = function(){ exportData(); };
+    $("#exportSlimBtn").onclick = function(){ exportData({ includeImages: false }); };
+    $("#backupBannerExport").onclick = function(){ exportData(); };
+    $("#optimizeStorageBtn").onclick = function(){
+      var btn = this, old = btn.textContent;
+      btn.disabled = true;
+      backfillThumbs(function(done, total){ btn.textContent = "生成中 " + done + "/" + total + "…"; })
+        .then(function(n){
+          toast(n ? "已为 " + n + " 道题生成缩略图" : "所有图片都已有缩略图", "ok");
+          btn.disabled = false; btn.textContent = old;
+          renderStorageInfo();
+        })
+        .catch(function(err){
+          toast("优化失败：" + (err && err.message ? err.message : err), "err");
+          btn.disabled = false; btn.textContent = old;
+        });
+    };
     $("#backupBannerLater").onclick = function(){ snoozeBackupReminder(); renderBackupBanner(); };
     $("#loadDemoBtn").onclick = function(){
       $("#loadDemoBtn").disabled = true;
@@ -295,6 +310,7 @@
 
   function init(){
     bindEvents();
+    ensurePersistentStorage();
     updateAiHint();
     loadProfiles().then(function(){
       var saved = localStorage.getItem(CURRENT_KEY);

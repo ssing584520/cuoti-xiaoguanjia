@@ -203,7 +203,7 @@
           '<button class="mini-btn danger" data-remove>移除</button>' +
         "</div></div>" +
         '<div class="result-body">' +
-          '<div class="result-thumb"><img src="' + (r._crop || "") + '" alt="题目"></div>' +
+          '<div class="result-thumb"><img src="' + (r._crop || "") + '" loading="lazy" decoding="async" alt="题目"></div>' +
           '<div class="result-fields">' +
             '<div class="grid2">' +
               '<label class="field"><span>科目</span><select data-f="subject">' + subjectOptionsHTML(r.subject) + "</select></label>" +
@@ -314,6 +314,7 @@
         knowledgePoints: normalizeKP(g("knowledgePoints")),
         answer: g("answer").trim(),
         cropDataUrl: img ? img.src : "",
+        thumbDataUrl: "",
         hasFigure: gc("hasFigure"),
         figDataUrl: g("figDataUrl"),
         wrongCount: 1
@@ -323,7 +324,10 @@
       return Promise.all([
         squashDataUrl(q.cropDataUrl).then(function(s){ q.cropDataUrl = s; }),
         squashDataUrl(q.figDataUrl).then(function(s){ q.figDataUrl = s; })
-      ]).then(function(){ return dbPut("questions", q); });
+      ]).then(function(){
+        // 列表用小缩略图，避免重绘时解码大图
+        return squashDataUrl(q.cropDataUrl, 320, 0.7).then(function(t){ q.thumbDataUrl = t; });
+      }).then(function(){ return dbPut("questions", q); });
     })).then(function(){
       toast("已保存 " + items.length + " 道错题", "ok");
       celebrate();

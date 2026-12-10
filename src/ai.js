@@ -514,10 +514,31 @@
       }).join("") + "</div>";
   }
 
+  function fmtMB(bytes){ return (bytes / 1048576).toFixed(1); }
+  function renderStorageInfo(){
+    var box = $("#storageBox");
+    if (!box) return;
+    var n = state.questions.length;
+    var withImg = state.questions.filter(function(q){ return q.cropDataUrl; }).length;
+    var head = "当前档案：" + n + " 道错题，其中 " + withImg + " 道含图片。";
+    box.innerHTML = '<div class="ai-usage-summary">' + head + "</div>";
+    storageEstimate().then(function(est){
+      if (!box) return;
+      if (!est || !est.quota) return;
+      var used = est.usage || 0, quota = est.quota;
+      var pct = Math.round(used / quota * 100);
+      box.innerHTML = '<div class="ai-usage-summary">' + head +
+        "<br>本机存储占用约 <b>" + fmtMB(used) + " MB</b> / 可用 " + fmtMB(quota) + " MB（约 " + pct + "%）。" +
+        (pct >= 80 ? "<br>⚠️ 占用偏高，建议导出备份后删除部分旧图片。" : "") +
+        "</div>";
+    });
+  }
+
   function loadSettingsForm(){
     renderAIConfigList();
     clearAiForm();
     renderAIUsage();
+    renderStorageInfo();
     var hint = $("#backupHint");
     if (hint) {
       var last = Number(localStorage.getItem(BACKUP_KEY) || 0);

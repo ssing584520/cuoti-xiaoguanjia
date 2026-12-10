@@ -44,9 +44,29 @@
       return new Promise(function(res, rej){
         var r = d.transaction(store, "readwrite").objectStore(store).put(val);
         r.onsuccess = function(){ res(r.result); };
-        r.onerror = function(){ rej(r.error); };
+        r.onerror = function(){
+          var e = r.error;
+          if (e && (e.name === "QuotaExceededError" || e.code === 22)) {
+            rej(new Error("存储空间不足：请先导出备份，再删除部分旧错题或图片后重试。"));
+          } else rej(e);
+        };
       });
     });
+  }
+
+  // 请求持久化存储，降低 IndexedDB 被浏览器在空间紧张时清理的概率（best-effort）
+  function ensurePersistentStorage(){
+    try {
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().then(function(){}, function(){});
+      }
+    } catch (e){}
+  }
+  function storageEstimate(){
+    if (navigator.storage && navigator.storage.estimate) {
+      return navigator.storage.estimate().catch(function(){ return null; });
+    }
+    return Promise.resolve(null);
   }
   function dbDelete(store, key){
     return openDB().then(function(d){
@@ -93,18 +113,30 @@
     });
   }
 
-  function exportData(){
+  // 精简档：剔除图片与可再生的 AI 缓存（导入后按需重新生成）
+  function slimQuestion(q){
+    var c = {};
+    for (var k in q) c[k] = q[k];
+    c.cropDataUrl = ""; c.figDataUrl = ""; c.thumbDataUrl = "";
+    delete c.redoSet; delete c.altVariants; delete c.detectVariants;
+    return c;
+  }
+  function exportData(opts){
+    opts = opts || {};
+    var includeImages = opts.includeImages !== false;
     Promise.all([dbGetAll("profiles"), dbGetAll("questions")]).then(function(arr){
+      var questions = includeImages ? arr[1] : arr[1].map(slimQuestion);
       var data = {
         app: "cuoti-xiaoguanjia",
         version: 2,
         exportedAt: new Date().toISOString(),
         profiles: arr[0],
-        questions: arr[1]
+        questions: questions
       };
-      downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" }), "错题备份_" + dateStr() + ".json");
-      try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch (e) {}
-      toast("备份已导出", "ok");
+      var name = "错题备份_" + dateStr() + (includeImages ? "" : "_精简") + ".json";
+      downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" }), name);
+      if (includeImages) { try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch (e) {} }
+      toast(includeImages ? "备份已导出" : "精简备份已导出（不含图片）", "ok");
       renderBackupBanner();
     });
   }

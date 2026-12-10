@@ -133,8 +133,9 @@
     var kp = (q.knowledgePoints || []).map(function(k){ return '<span class="tag">' + esc(k) + "</span>"; }).join("");
     var txt = q.text || "";
     var shortTxt = txt.length > 120 ? txt.slice(0, 120) + "…" : txt;
+    var thumb = q.thumbDataUrl || q.cropDataUrl || "";
     return '<article class="q-card" data-id="' + q.id + '">' +
-      '<div class="q-thumb">' + (q.cropDataUrl ? '<img src="' + q.cropDataUrl + '" alt="题目图片">' : '<span class="no-img">无图片</span>') + "</div>" +
+      '<div class="q-thumb">' + (thumb ? '<img src="' + thumb + '" loading="lazy" decoding="async" alt="题目图片">' : '<span class="no-img">无图片</span>') + "</div>" +
       '<div class="q-body">' +
         '<div class="q-top"><span class="badge" style="background:' + subjectColor(q.subject) + '">' + esc(q.subject || "其他") + "</span>" +
         (q.source ? '<span class="q-source">📍 ' + esc(q.source) + "</span>" : "") +
@@ -219,7 +220,7 @@
       var checked = state.paperSelected[q.id] ? " checked" : "";
       return '<label class="pick-row">' +
         '<input type="checkbox" data-id="' + q.id + '"' + checked + ">" +
-        (q.cropDataUrl ? '<img class="pick-thumb" src="' + q.cropDataUrl + '" alt="">' : "") +
+        (q.thumbDataUrl || q.cropDataUrl ? '<img class="pick-thumb" loading="lazy" decoding="async" src="' + (q.thumbDataUrl || q.cropDataUrl) + '" alt="">' : "") +
         '<span class="badge" style="background:' + subjectColor(q.subject) + '">' + esc(q.subject || "其他") + "</span>" +
         '<span class="pick-text">' + (esc((q.text || "").slice(0, 80)) || "（无文字）") + "</span>" +
         (q.source ? '<span class="pick-src">' + esc(q.source) + "</span>" : "") +
@@ -252,7 +253,7 @@
     $("#editAnswer").value = q.answer || "";
     var figChk = $("#editHasFig");
     if (figChk) figChk.checked = !!q.hasFigure;
-    $("#editThumb").innerHTML = (q.figDataUrl || q.cropDataUrl) ? '<img src="' + (q.figDataUrl || q.cropDataUrl) + '" alt="">' : "";
+    $("#editThumb").innerHTML = (q.figDataUrl || q.cropDataUrl) ? '<img src="' + (q.figDataUrl || q.cropDataUrl) + '" loading="lazy" decoding="async" alt="">' : "";
     openModal("#editModal");
   }
   function saveEdit(){
@@ -673,7 +674,7 @@
     var body = $("#redoBody");
     var html = '<div class="redo-q">';
     var imgUrl = questionImageUrl(q);
-    if (imgUrl) html += '<img src="' + imgUrl + '" alt="">';
+    if (imgUrl) html += '<img src="' + imgUrl + '" loading="lazy" decoding="async" alt="">';
     html += '<div class="redo-text">' + esc(q.text || "（这道题没有文字）") + "</div></div>";
     if (!redoRevealed) {
       html += '<div class="modal-actions"><button class="btn btn-green" id="redoShow">👀 显示答案</button></div>';
@@ -698,7 +699,7 @@
     var body = $("#redoBody");
     var head = '<div class="redo-q">';
     var imgUrl = questionImageUrl(q);
-    if (imgUrl) head += '<img src="' + imgUrl + '" alt="">';
+    if (imgUrl) head += '<img src="' + imgUrl + '" loading="lazy" decoding="async" alt="">';
     head += '<div class="redo-text">' + esc(q.text || "（这道题没有文字）") + "</div></div>";
 
     if (redoSetErr) {
@@ -831,6 +832,7 @@
       knowledgePoints: (src && src.knowledgePoints) ? src.knowledgePoints.slice() : [],
       answer: answerText,
       cropDataUrl: "",
+      thumbDataUrl: "",
       hasFigure: false,
       figDataUrl: "",
       wrongCount: 1
@@ -844,6 +846,23 @@
     dbPut("questions", q).then(function(){
       renderBank();
       toast("变式题做错了，已加入错题本", "ok");
+    });
+  }
+
+  // 为已有图片的题补生成列表缩略图（存量数据一次性优化）
+  function backfillThumbs(onProgress){
+    var todo = state.questions.filter(function(q){ return q.cropDataUrl && !q.thumbDataUrl; });
+    var total = todo.length, done = 0;
+    return todo.reduce(function(chain, q){
+      return chain.then(function(){
+        return squashDataUrl(q.cropDataUrl, 320, 0.7).then(function(t){
+          q.thumbDataUrl = t;
+          return dbPut("questions", q);
+        }).then(function(){ done++; if (onProgress) onProgress(done, total); });
+      });
+    }, Promise.resolve()).then(function(){
+      if (done) renderBank();
+      return done;
     });
   }
   // 重点攻克 / 组卷「举一反三」共用：同类变式题同题只生成一次，缓存于 q.altVariants

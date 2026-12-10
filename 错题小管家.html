@@ -565,9 +565,18 @@
     <div class="divider"></div>
     <h4>💾 数据备份</h4>
     <p class="hint" id="backupHint" style="margin-top:0">换电脑或清理浏览器前，记得导出备份（含图片）。</p>
-    <div class="modal-actions" style="justify-content:flex-start">
-      <button class="btn" id="exportBtn">导出备份</button>
+    <div class="modal-actions" style="justify-content:flex-start;flex-wrap:wrap">
+      <button class="btn" id="exportFullBtn">导出完整备份（含图片）</button>
+      <button class="btn" id="exportSlimBtn">导出精简备份（不含图片）</button>
       <label class="btn">导入备份<input type="file" id="importInput" accept="application/json" hidden></label>
+    </div>
+    <p class="hint" style="margin-top:8px">精简备份体积小、传得快，但不含图片：导入后图片需重新框选，重做选项会按需重新生成。</p>
+    <div class="divider"></div>
+    <h4>📦 存储空间</h4>
+    <div id="storageBox"></div>
+    <p class="hint" style="margin-top:0">列表改用小缩略图显示以提升加载速度。老数据可一键补生成缩略图。</p>
+    <div class="modal-actions" style="justify-content:flex-start">
+      <button class="btn" id="optimizeStorageBtn">优化存储（生成缩略图）</button>
     </div>
     <div class="divider"></div>
     <h4>🎬 演示 / 体验</h4>
@@ -1041,9 +1050,29 @@
       return new Promise(function(res, rej){
         var r = d.transaction(store, "readwrite").objectStore(store).put(val);
         r.onsuccess = function(){ res(r.result); };
-        r.onerror = function(){ rej(r.error); };
+        r.onerror = function(){
+          var e = r.error;
+          if (e && (e.name === "QuotaExceededError" || e.code === 22)) {
+            rej(new Error("存储空间不足：请先导出备份，再删除部分旧错题或图片后重试。"));
+          } else rej(e);
+        };
       });
     });
+  }
+
+  // 请求持久化存储，降低 IndexedDB 被浏览器在空间紧张时清理的概率（best-effort）
+  function ensurePersistentStorage(){
+    try {
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().then(function(){}, function(){});
+      }
+    } catch (e){}
+  }
+  function storageEstimate(){
+    if (navigator.storage && navigator.storage.estimate) {
+      return navigator.storage.estimate().catch(function(){ return null; });
+    }
+    return Promise.resolve(null);
   }
   function dbDelete(store, key){
     return openDB().then(function(d){
@@ -1090,18 +1119,30 @@
     });
   }
 
-  function exportData(){
+  // 精简档：剔除图片与可再生的 AI 缓存（导入后按需重新生成）
+  function slimQuestion(q){
+    var c = {};
+    for (var k in q) c[k] = q[k];
+    c.cropDataUrl = ""; c.figDataUrl = ""; c.thumbDataUrl = "";
+    delete c.redoSet; delete c.altVariants; delete c.detectVariants;
+    return c;
+  }
+  function exportData(opts){
+    opts = opts || {};
+    var includeImages = opts.includeImages !== false;
     Promise.all([dbGetAll("profiles"), dbGetAll("questions")]).then(function(arr){
+      var questions = includeImages ? arr[1] : arr[1].map(slimQuestion);
       var data = {
         app: "cuoti-xiaoguanjia",
         version: 2,
         exportedAt: new Date().toISOString(),
         profiles: arr[0],
-        questions: arr[1]
+        questions: questions
       };
-      downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" }), "错题备份_" + dateStr() + ".json");
-      try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch (e) {}
-      toast("备份已导出", "ok");
+      var name = "错题备份_" + dateStr() + (includeImages ? "" : "_精简") + ".json";
+      downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8" }), name);
+      if (includeImages) { try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch (e) {} }
+      toast(includeImages ? "备份已导出" : "精简备份已导出（不含图片）", "ok");
       renderBackupBanner();
     });
   }
@@ -1720,10 +1761,31 @@
       }).join("") + "</div>";
   }
 
+  function fmtMB(bytes){ return (bytes / 1048576).toFixed(1); }
+  function renderStorageInfo(){
+    var box = $("#storageBox");
+    if (!box) return;
+    var n = state.questions.length;
+    var withImg = state.questions.filter(function(q){ return q.cropDataUrl; }).length;
+    var head = "当前档案：" + n + " 道错题，其中 " + withImg + " 道含图片。";
+    box.innerHTML = '<div class="ai-usage-summary">' + head + "</div>";
+    storageEstimate().then(function(est){
+      if (!box) return;
+      if (!est || !est.quota) return;
+      var used = est.usage || 0, quota = est.quota;
+      var pct = Math.round(used / quota * 100);
+      box.innerHTML = '<div class="ai-usage-summary">' + head +
+        "<br>本机存储占用约 <b>" + fmtMB(used) + " MB</b> / 可用 " + fmtMB(quota) + " MB（约 " + pct + "%）。" +
+        (pct >= 80 ? "<br>⚠️ 占用偏高，建议导出备份后删除部分旧图片。" : "") +
+        "</div>";
+    });
+  }
+
   function loadSettingsForm(){
     renderAIConfigList();
     clearAiForm();
     renderAIUsage();
+    renderStorageInfo();
     var hint = $("#backupHint");
     if (hint) {
       var last = Number(localStorage.getItem(BACKUP_KEY) || 0);
@@ -1977,7 +2039,7 @@
           '<button class="mini-btn danger" data-remove>移除</button>' +
         "</div></div>" +
         '<div class="result-body">' +
-          '<div class="result-thumb"><img src="' + (r._crop || "") + '" alt="题目"></div>' +
+          '<div class="result-thumb"><img src="' + (r._crop || "") + '" loading="lazy" decoding="async" alt="题目"></div>' +
           '<div class="result-fields">' +
             '<div class="grid2">' +
               '<label class="field"><span>科目</span><select data-f="subject">' + subjectOptionsHTML(r.subject) + "</select></label>" +
@@ -2088,6 +2150,7 @@
         knowledgePoints: normalizeKP(g("knowledgePoints")),
         answer: g("answer").trim(),
         cropDataUrl: img ? img.src : "",
+        thumbDataUrl: "",
         hasFigure: gc("hasFigure"),
         figDataUrl: g("figDataUrl"),
         wrongCount: 1
@@ -2097,7 +2160,10 @@
       return Promise.all([
         squashDataUrl(q.cropDataUrl).then(function(s){ q.cropDataUrl = s; }),
         squashDataUrl(q.figDataUrl).then(function(s){ q.figDataUrl = s; })
-      ]).then(function(){ return dbPut("questions", q); });
+      ]).then(function(){
+        // 列表用小缩略图，避免重绘时解码大图
+        return squashDataUrl(q.cropDataUrl, 320, 0.7).then(function(t){ q.thumbDataUrl = t; });
+      }).then(function(){ return dbPut("questions", q); });
     })).then(function(){
       toast("已保存 " + items.length + " 道错题", "ok");
       celebrate();
@@ -2683,8 +2749,9 @@
     var kp = (q.knowledgePoints || []).map(function(k){ return '<span class="tag">' + esc(k) + "</span>"; }).join("");
     var txt = q.text || "";
     var shortTxt = txt.length > 120 ? txt.slice(0, 120) + "…" : txt;
+    var thumb = q.thumbDataUrl || q.cropDataUrl || "";
     return '<article class="q-card" data-id="' + q.id + '">' +
-      '<div class="q-thumb">' + (q.cropDataUrl ? '<img src="' + q.cropDataUrl + '" alt="题目图片">' : '<span class="no-img">无图片</span>') + "</div>" +
+      '<div class="q-thumb">' + (thumb ? '<img src="' + thumb + '" loading="lazy" decoding="async" alt="题目图片">' : '<span class="no-img">无图片</span>') + "</div>" +
       '<div class="q-body">' +
         '<div class="q-top"><span class="badge" style="background:' + subjectColor(q.subject) + '">' + esc(q.subject || "其他") + "</span>" +
         (q.source ? '<span class="q-source">📍 ' + esc(q.source) + "</span>" : "") +
@@ -2769,7 +2836,7 @@
       var checked = state.paperSelected[q.id] ? " checked" : "";
       return '<label class="pick-row">' +
         '<input type="checkbox" data-id="' + q.id + '"' + checked + ">" +
-        (q.cropDataUrl ? '<img class="pick-thumb" src="' + q.cropDataUrl + '" alt="">' : "") +
+        (q.thumbDataUrl || q.cropDataUrl ? '<img class="pick-thumb" loading="lazy" decoding="async" src="' + (q.thumbDataUrl || q.cropDataUrl) + '" alt="">' : "") +
         '<span class="badge" style="background:' + subjectColor(q.subject) + '">' + esc(q.subject || "其他") + "</span>" +
         '<span class="pick-text">' + (esc((q.text || "").slice(0, 80)) || "（无文字）") + "</span>" +
         (q.source ? '<span class="pick-src">' + esc(q.source) + "</span>" : "") +
@@ -2802,7 +2869,7 @@
     $("#editAnswer").value = q.answer || "";
     var figChk = $("#editHasFig");
     if (figChk) figChk.checked = !!q.hasFigure;
-    $("#editThumb").innerHTML = (q.figDataUrl || q.cropDataUrl) ? '<img src="' + (q.figDataUrl || q.cropDataUrl) + '" alt="">' : "";
+    $("#editThumb").innerHTML = (q.figDataUrl || q.cropDataUrl) ? '<img src="' + (q.figDataUrl || q.cropDataUrl) + '" loading="lazy" decoding="async" alt="">' : "";
     openModal("#editModal");
   }
   function saveEdit(){
@@ -3223,7 +3290,7 @@
     var body = $("#redoBody");
     var html = '<div class="redo-q">';
     var imgUrl = questionImageUrl(q);
-    if (imgUrl) html += '<img src="' + imgUrl + '" alt="">';
+    if (imgUrl) html += '<img src="' + imgUrl + '" loading="lazy" decoding="async" alt="">';
     html += '<div class="redo-text">' + esc(q.text || "（这道题没有文字）") + "</div></div>";
     if (!redoRevealed) {
       html += '<div class="modal-actions"><button class="btn btn-green" id="redoShow">👀 显示答案</button></div>';
@@ -3248,7 +3315,7 @@
     var body = $("#redoBody");
     var head = '<div class="redo-q">';
     var imgUrl = questionImageUrl(q);
-    if (imgUrl) head += '<img src="' + imgUrl + '" alt="">';
+    if (imgUrl) head += '<img src="' + imgUrl + '" loading="lazy" decoding="async" alt="">';
     head += '<div class="redo-text">' + esc(q.text || "（这道题没有文字）") + "</div></div>";
 
     if (redoSetErr) {
@@ -3381,6 +3448,7 @@
       knowledgePoints: (src && src.knowledgePoints) ? src.knowledgePoints.slice() : [],
       answer: answerText,
       cropDataUrl: "",
+      thumbDataUrl: "",
       hasFigure: false,
       figDataUrl: "",
       wrongCount: 1
@@ -3394,6 +3462,23 @@
     dbPut("questions", q).then(function(){
       renderBank();
       toast("变式题做错了，已加入错题本", "ok");
+    });
+  }
+
+  // 为已有图片的题补生成列表缩略图（存量数据一次性优化）
+  function backfillThumbs(onProgress){
+    var todo = state.questions.filter(function(q){ return q.cropDataUrl && !q.thumbDataUrl; });
+    var total = todo.length, done = 0;
+    return todo.reduce(function(chain, q){
+      return chain.then(function(){
+        return squashDataUrl(q.cropDataUrl, 320, 0.7).then(function(t){
+          q.thumbDataUrl = t;
+          return dbPut("questions", q);
+        }).then(function(){ done++; if (onProgress) onProgress(done, total); });
+      });
+    }, Promise.resolve()).then(function(){
+      if (done) renderBank();
+      return done;
     });
   }
   // 重点攻克 / 组卷「举一反三」共用：同类变式题同题只生成一次，缓存于 q.altVariants
@@ -3776,8 +3861,23 @@
       else if (ed) editAiForm(ed.dataset.aiEdit);
       else if (del) deleteAIConfig(del.dataset.aiDel);
     });
-    $("#exportBtn").onclick = exportData;
-    $("#backupBannerExport").onclick = exportData;
+    $("#exportFullBtn").onclick = function(){ exportData(); };
+    $("#exportSlimBtn").onclick = function(){ exportData({ includeImages: false }); };
+    $("#backupBannerExport").onclick = function(){ exportData(); };
+    $("#optimizeStorageBtn").onclick = function(){
+      var btn = this, old = btn.textContent;
+      btn.disabled = true;
+      backfillThumbs(function(done, total){ btn.textContent = "生成中 " + done + "/" + total + "…"; })
+        .then(function(n){
+          toast(n ? "已为 " + n + " 道题生成缩略图" : "所有图片都已有缩略图", "ok");
+          btn.disabled = false; btn.textContent = old;
+          renderStorageInfo();
+        })
+        .catch(function(err){
+          toast("优化失败：" + (err && err.message ? err.message : err), "err");
+          btn.disabled = false; btn.textContent = old;
+        });
+    };
     $("#backupBannerLater").onclick = function(){ snoozeBackupReminder(); renderBackupBanner(); };
     $("#loadDemoBtn").onclick = function(){
       $("#loadDemoBtn").disabled = true;
@@ -3835,6 +3935,7 @@
 
   function init(){
     bindEvents();
+    ensurePersistentStorage();
     updateAiHint();
     loadProfiles().then(function(){
       var saved = localStorage.getItem(CURRENT_KEY);
