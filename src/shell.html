@@ -567,7 +567,8 @@
     <div class="modal-actions" style="justify-content:flex-start;flex-wrap:wrap">
       <button class="btn" id="exportFullBtn">导出完整备份（含图片）</button>
       <button class="btn" id="exportSlimBtn">导出精简备份（不含图片）</button>
-      <label class="btn">导入备份<input type="file" id="importInput" accept="application/json" hidden></label>
+      <button class="btn" id="importBtn">导入备份</button>
+      <input type="file" id="importInput" accept=".json,application/json" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0;overflow:hidden">
     </div>
     <p class="hint" style="margin-top:8px">精简备份体积小、传得快，但不含图片：导入后图片需重新框选，重做选项会按需重新生成。</p>
     <div class="divider"></div>
